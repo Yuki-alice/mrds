@@ -57,7 +57,7 @@
 | --- | --- |
 | 构建 | Kotlin 与 Compose Compiler 插件 `2.5.0`、CMP `1.13.0`、KSP2 `2.3.15`。Android 使用 `compileSdk 37.1+`、`minSdk 24`，采用 AGP 9.3.1、Gradle Wrapper 9.9.3 和 JDK 21。 |
 | UI 与装配 | CMP Material 3、Navigation 3、Koin `4.2.2`。Koin 使用 DSL，在 `:shared` 装配，JVM 测试用 `verify()` 检查依赖图。正式页面计划采用 MVI 和 `StateFlow`。 |
-| 网络与解析 | Ktor Client `3.6.2`（Android OkHttp、iOS Darwin、Desktop CIO、测试 MockEngine）已统一用于图片请求与 `commonMain` 的站点发现（`SiteDirectory`）、公开页面请求（`PublicPages`）；接入 [Connectivity 2.5.4](https://klibs.io/package/dev.jordond.connectivity/connectivity-core)（移动端 `connectivity-device` + 桌面 `connectivity-http`）驱动网络事件复测。保留 [Fleeksoft Ksoup](https://github.com/fleeksoft/ksoup) 和 kotlinx.serialization，项目编写网页选择器、去广告及业务映射。 |
+| 网络与解析 | Ktor Client `3.6.2`（Android OkHttp、iOS Darwin、Desktop CIO、测试 MockEngine）已统一用于图片请求与 `commonMain` 的站点发现（`SiteDirectory`）、公开页面请求（`PublicPages`）；接入 [Connectivity 2.5.4](https://klibs.io/package/dev.jordond.connectivity/connectivity-core) 监控移动端网络，桌面端读取系统网络接口变化。保留 [Fleeksoft Ksoup](https://github.com/fleeksoft/ksoup) 和 kotlinx.serialization，项目编写网页选择器、去广告及业务映射。 |
 | 图片 | [Coil 3.7.0](https://klibs.io/package/io.coil-kt.coil3/coil-compose-core) 和 [Ktor 3 适配](https://klibs.io/package/io.coil-kt.coil3/coil-network-ktor3) 负责下载、去重和缓存，cryptography-kotlin `0.6.0` 还原图床响应。[ZoomImage 1.7.0](https://klibs.io/package/io.github.panpf.zoomimage/zoomimage-compose-coil3-core) 负责缩放、平移和[区域采样](https://github.com/panpf/zoomimage/blob/1.7.0/docs/subsampling.md)。 |
 | 视频与归档 | [MediaMP 0.6.0](https://github.com/open-ani/mediamp/blob/v0.6.0/README.md) 提供共享播放接口，Android 使用 ExoPlayer，iOS 使用 AVKit，Desktop 使用 MPV。Android 已接入 Media3 `1.9.0`（`media3-exoplayer-hls`、`media3-datasource-okhttp`、`DownloadService`、`SimpleCache`、`OkHttpDataSource`）用于原生 HLS/MP4 下载、断点续传、过期刷新、空间守卫、后台 `dataSync` 前台服务及版本化归档导出/校验（`VideoArchiveManifest` / `ArticleArchiveVerifier`），保持 `minSdk 24`。Desktop 使用 `MediaStore.downloadResumable` 支持 HLS 分片级续传、MP4 `Range`/`If-Range` 续传、过期刷新与同格式 `manifest.json` 导出，FFmpeg/FFplay 用作独立对照。跨端文件导出与核验接入 [FileKit 0.17.1](https://klibs.io/package/io.github.vinceglb/filekit-core)（`ArchiveExporter`）。 |
 | 数据 | Room 3 `3.0.3`、`sqlite-bundled 2.7.1`、`BundledSQLiteDriver` 已升级至 schema v3（`1 → 2 → 3` 自动迁移），覆盖帖子索引（`post_index`）、播放进度（`playback_progress`）、本地资料库（`library_post`）、阅读锚点（`reading_anchor`）、下载任务队列（`download_task`）、离线归档（`offline_archive`）与 SQLite FTS4 全文检索（`offline_archive_fts`）。 |
@@ -68,7 +68,7 @@
 
 | 顺序 | 库与版本 | 状态 | 交给库的工作 | 项目保留的逻辑与验收 |
 | --- | --- | --- | --- | --- |
-| 4 · 网络 | [Connectivity 2.5.4](https://klibs.io/package/dev.jordond.connectivity/connectivity-core) | 已接入 | [移动端网络事件和桌面 HTTP 监测](https://github.com/jordond/connectivity) | 网络恢复触发复测。保留发布页解析、候选域名校验、健康度和切换阈值。网络连通不代表旧域名仍有效 |
+| 4 · 网络 | [Connectivity 2.5.4](https://klibs.io/package/dev.jordond.connectivity/connectivity-core) | 已接入 | [移动端网络事件](https://github.com/jordond/connectivity) | 网络恢复触发复测。保留发布页解析、候选域名校验、健康度和切换阈值。网络连通不代表旧域名仍有效 |
 | 5 · 文件 | [FileKit 0.17.1](https://klibs.io/package/io.github.vinceglb/filekit-core) | 已接入 | [文件选择、保存对话框及文件操作](https://github.com/vinceglb/FileKit) | 管理归档清单、校验、缺项修复与持久授权。已验证导出后 SHA-256 可读一致、失败导出不损伤原归档 |
 
 **图片兼容性。** ZoomImage 1.7.0 的 `zoomimage-compose-coil3-core` 依赖 Coil Compose Core 3.6.0，项目解析为 3.7.0。ZoomImage 传递的旧版 Skiko 由 CMP 1.13.0 自带的运行库统一提供。这个组合已通过 JVM 实际组件离屏渲染，移动端仍需实机验证。
@@ -141,6 +141,8 @@
 
 布局读取**当前窗口可用空间**。依据窗口尺寸类别、字体大小和正文所需宽度决定分栏。Navigation 3 保留同一份目的地栈和选中帖子，列表和详情只是这份状态在不同宽度下的呈现。[CMP 自适应布局](https://kotlinlang.org/docs/multiplatform/compose-adaptive-layouts.html) · [CMP Navigation 3](https://kotlinlang.org/docs/multiplatform/compose-navigation-3.html)
 
+[AppNavigation](../shared/src/commonMain/kotlin/com/app/mrds/navigation/AppNavigation.kt) 在响应式外壳之上为三个栈分别调用 `rememberDecoratedNavEntries`。每个栈独立持有 SaveableStateHolder 和 ViewModelStore，条目身份包含所属 Tab、栈深和路由标识。单双栏切换由 SceneStrategy 处理，双栏直接展示同一组装饰过的首页和详情条目。页面离开组合时只保留必要状态，实际出栈才清除对应 ViewModel。首页统一用 LazyVerticalGrid，每个分类独立保存位置，滚动中接近底部才自动翻页。话题列表由条目级 ViewModel 管理。进程重启后只恢复可保存的状态，内容缓存需要重新填充。
+
 | 场景 | 导航与阅读行为 |
 | --- | --- |
 | 窄窗 | 底部导航，列表推进到详情。系统返回或 iOS 返回手势回到原列表位置和筛选条件。 |
@@ -171,12 +173,23 @@
 
 公开内容按帖子 ID 和相对路径寻址。域名可能整批更换，持久化的文章与阅读进度都不依赖当前域名。评论等写入发生超时时保留草稿并提示核对结果。
 
-[JVM 线路发现](../shared/src/jvmMain/kotlin/com/app/mrds/core/network/SiteDirectory.kt) 按以下步骤处理匿名公开请求。
+[站点发现](../shared/src/commonMain/kotlin/com/app/mrds/core/network/SiteDirectory.kt) 和 [页面传输](../shared/src/commonMain/kotlin/com/app/mrds/core/network/PublicPages.kt) 处理匿名公开请求。Koin 的 PublicTransport 拥有 Ktor 引擎，图片客户端共享引擎并单独设置超时和响应处理。禁止自动跳转，移除认证、代理认证和 Cookie 头。
 
-1. 优先从最近读到有效内容的域名或内置种子读取 [地址发布页](https://ajagnafdfbmwjpvabc.qqhixzqh.cc/ybml.html)。识别正文标注的最新、备用和永久地址，核对永久地址为 `https://mrds.com`。种子和发布入口都可能过期，永久站可能需要 VPN。发布页不可达时还可尝试上次实测的两个内置发布入口，最后尝试永久站。
-2. 最新和备用入口可能返回加载页或 HTTP 重定向。只解析唯一的加载链接或受限跳转，最多读取四页。只接受线路目录里分组为主线或备用线、地址字段与链接一致的 HTTPS 根地址。检查域名、端口与 DNS 结果，拒绝本机和内网等地址。线路发现不执行脚本。
-3. 并发检查候选域名的首页、分类和有效帖子，按实测延迟及失败记录选择。主备分组用于识别候选，选择时两组一起比较。请求时每 15 分钟刷新目录，期间约每分钟或网络接口地址变化时复测。没有健康候选时立即重查目录。发现失败时保留最近可用域名作为候选，约一分钟后再试。
-4. 超时、5xx、镜像跳转或详情结构与帖子 ID 不符时，匿名 GET 最多换线重试一次。4xx 不重放。两次失败后下次读取重查目录。只有内容解析成功才更新本地最近可用域名。媒体来源单独校验，网页切线不改写 CDN 地址。
+1. 冷启动优先验证最近一次成功的 HTTPS 根域名。命中时直接使用有效首页。超过 750 ms 时启动种子及目录发现。无历史时先试种子，150 ms 后启动目录发现。发布页须包含永久站，入口最多读取四跳，保留最多八条主备候选。首页探测分批竞速，最多四个并发槽位，首个满足分类和帖子约束的结果即可返回。单次自动选线预算 8 秒。手动刷新会等待整组测速。
+2. 根地址拒绝非 HTTPS、用户信息、非标准端口、路径、查询、片段和 IP 字面量。三端均检查 DNS 返回的全部地址。桌面代理使用的合成地址仅在系统将其路由到对应的活动 /30 Tunnel、目标在隧道直连子网之外时识别。回环 HTTP 仅用于显式注入的测试节点。
+3. 目录有效期 15 分钟，到期后由下一次读取发起后台更新。保留可读旧池，更新失败后一分钟再试。切网或健康度过期后重新探测。页面传输与解析不占用线路状态锁。首个页面请求限时 3.5 秒，失败最多换线一次，第二次限时 8 秒。4xx 不重放。只有有效内容才更新持久化的域名。
+4. [内容缓存](../shared/src/commonMain/kotlin/com/app/mrds/data/content/ContentCache.kt) 按类型和规范化相对路径合并并发读取。仓库拥有加载任务，取消单个等待者不会取消其他读者。缓存只保存成功解析的对象。过期宽限期内先返回旧值，单次后台更新供后续读取。主动刷新跳过已完成的缓存，可合并进行中的请求。已有页面不会因切 Tab 自动刷新。首页另保留最多六个近期分类的分页快照，单份最多 200 项，有效期一分钟。
+5. 设置中的请求计数覆盖目录、探测和页面 GET，含已发起后取消的竞速请求，不包含图片或视频。镜像延迟为平滑耗时，选线耗时和页面耗时分开计量。只记录计数、耗时、脱敏主机、错误类型与 HTTP 状态码。
+
+[Windows 实网计时与导航回归记录](NETWORK_VALIDATION.md)给出了测量方法、冷启动和分类访问样本，以及仅保留域名文件时的重启表现。
+
+| 缓存内容 | 最近使用条目上限 | 新鲜期 | 额外宽限期 |
+| --- | ---: | ---: | ---: |
+| 首页首屏与分类 | 1 | 60 秒 | 240 秒 |
+| 分类、搜索、标签、作者和其他分页 | 24 | 90 秒 | 210 秒 |
+| 归档索引 | 4 | 120 秒 | 180 秒 |
+| 详情（含临时媒体地址） | 8 | 120 秒 | 0 |
+| 评论 | 6 | 30 秒 | 60 秒 |
 
 账号服务根据已验证的协议使用 token 或限定域的 Cookie，按可信主机和请求用途显式附加。切线与重定向时重新判定凭证范围，新增公开镜像默认匿名。现有调研记录了 token 登录，远端收藏同步仍需验证接口。本地收藏、历史和下载的读写独立于账号状态。
 
@@ -198,7 +211,7 @@
 | 阅读与播放进度 | `reading_anchor`（`postId + blockId + offsetFraction` 阅读锚点，夹紧至 `0..1`）；`playback_progress`（按 `postId + mediaId` 单独保存每段视频的断点与播放意图）。 |
 | 归档与本地全文检索 | `offline_archive`（`postId`、`schemaVersion`、`manifestPath`、`integrityStatus`、占用大小、图/视频计数、标题/标签/正文提取与索引分词）+ `@Fts4` 内容同步虚拟表 `offline_archive_fts`（随增删改自动触发同步，断网可执行零外网局部搜索）。 |
 | 下载任务队列 | `download_task`（`taskId`、`parentTaskId`、`postId`、`mediaId`、`kind`、`state`、已下载/总字节、`stopReason` 及失败原因）。 |
-| 线路 | `OriginCache` 持久化最近可用域名，探测健康度与延迟保留在内存，切网事件由 `Connectivity 2.5.4` 触发复测。 |
+| 线路 | `OriginCache` 持久化最近可用域名，探测健康度与延迟保留在内存，移动端通过 Connectivity、桌面端通过地址集合变化识别切网。下次实网读取时复测。 |
 
 ## 5. 平台边界
 
