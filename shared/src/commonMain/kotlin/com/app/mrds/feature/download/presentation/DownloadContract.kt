@@ -1,0 +1,41 @@
+package com.app.mrds.feature.download.presentation
+
+import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.model.DownloadedMediaItem
+import com.app.mrds.core.model.OfflineArchive
+import com.app.mrds.core.mvi.UiAction
+import com.app.mrds.core.mvi.UiEffect
+import com.app.mrds.core.mvi.UiState
+
+internal data class DownloadUiState(
+    val activeTab: DownloadTopTab = DownloadTopTab.DOWNLOADED,
+    val mediaFilter: DownloadedMediaFilter = DownloadedMediaFilter.POST,
+    val localQuery: String = "",
+    val archives: List<OfflineArchive> = emptyList(),
+    val videos: List<DownloadedMediaItem> = emptyList(),
+    val images: List<DownloadedMediaItem> = emptyList(),
+    val activeTasks: List<DownloadTask> = emptyList(),
+    val isReconciling: Boolean = false,
+) : UiState
+
+internal sealed interface DownloadUiAction : UiAction {
+    data class SelectTab(val tab: DownloadTopTab) : DownloadUiAction
+    data class SelectFilter(val filter: DownloadedMediaFilter) : DownloadUiAction
+    data class QueryChanged(val query: String) : DownloadUiAction
+    data class OpenPost(val postId: String, val title: String) : DownloadUiAction
+    data class DeleteArchive(val postId: String) : DownloadUiAction
+    data class DeleteMediaAsset(val postId: String, val mediaId: String) : DownloadUiAction
+    data class PauseTask(val taskId: String) : DownloadUiAction
+    data class ResumeTask(val taskId: String) : DownloadUiAction
+    data class RetryTask(val taskId: String) : DownloadUiAction
+    data class CancelTask(val taskId: String) : DownloadUiAction
+    data class RemoveTask(val taskId: String) : DownloadUiAction
+    data object PauseAll : DownloadUiAction
+    data object ResumeAll : DownloadUiAction
+    data object ReconcileAll : DownloadUiAction
+}
+
+internal sealed interface DownloadUiEffect : UiEffect {
+    data class NavigateToDetail(val postId: String, val title: String) : DownloadUiEffect
+    data class ShowMessage(val message: String) : DownloadUiEffect
+}

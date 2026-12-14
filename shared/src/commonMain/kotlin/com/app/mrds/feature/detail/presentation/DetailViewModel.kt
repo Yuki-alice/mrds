@@ -1,0 +1,414 @@
+package com.app.mrds.feature.detail.presentation
+
+import androidx.lifecycle.viewModelScope
+import com.app.mrds.core.domain.ContentRepository
+import com.app.mrds.core.domain.DownloadRepository
+import com.app.mrds.core.domain.LibraryRepository
+import com.app.mrds.core.domain.PreferencesRepository
+import com.app.mrds.core.model.AnchorRestoreMode
+import com.app.mrds.core.model.PlaybackCheckpoint
+import com.app.mrds.core.model.PostBlock
+import com.app.mrds.core.model.PostDetail
+import com.app.mrds.core.model.PostSummary
+import com.app.mrds.core.model.PreferredVideoQuality
+import com.app.mrds.core.model.ReadingAnchor
+import com.app.mrds.core.model.VideoQuality
+import com.app.mrds.core.model.VideoResumeMode
+import com.app.mrds.core.mvi.BaseViewModel
+import com.app.mrds.core.ui.component.toUserMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+
+internal class DetailViewModel(
+    private val contentRepository: ContentRepository,
+    private val libraryRepository: LibraryRepository,
+    private val downloadRepository: DownloadRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val clock: Clock,
+    postId: String,
+    initialTitle: String,
+    initialCoverUrl: String?,
+    openCommentsInitially: Boolean,
+) : BaseViewModel<DetailUiAction, DetailUiState, DetailUiEffect>(
+    DetailUiState(
+        postId = postId,
+        initialTitle = initialTitle,
+        initialCoverUrl = initialCoverUrl,
+        commentsOpen = openCommentsInitially,
+    ),
+) {
+    private var autoAnchorApplied = false
+
+    init {
+        viewModelScope.launch {
+            preferencesRepository.getPreferencesStream().collect { prefs ->
+                updateState {
+                    copy(
+                        bodyTextSizeSp = prefs.bodyTextSizeSp,
+                        maxLineWidthDp = prefs.maxLineWidthDp,
+                        anchorRestoreMode = prefs.anchorRestoreMode,
+                        videoResumeMode = prefs.videoResumeMode,
+                        preferredVideoQuality = prefs.preferredVideoQuality,
+                        detailCoverDynamicColor = prefs.detailCoverDynamicColor,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            libraryRepository.getLibraryPostStream(postId).collect { item ->
+                updateState {
+                    copy(
+                        isFavorite = item?.isFavorite ?: false,
+                        isWatchLater = item?.isWatchLater ?: false,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            libraryRepository.getReadingAnchorStream(postId).collect { anchor ->
+                updateState { copy(readingAnchor = anchor) }
+                if (anchor != null &&
+                    !autoAnchorApplied &&
+                    currentState.detail != null &&
+                    currentState.anchorRestoreMode == AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY
+                ) {
+                    autoAnchorApplied = true
+                    sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId))
+                }
+            }
+        }
+        viewModelScope.launch {
+            downloadRepository.getPostTasksStream(postId).collect { tasks ->
+                updateState { copy(postTasks = tasks) }
+            }
+        }
+        loadDetail()
+        if (openCommentsInitially) {
+            loadComments()
+        }
+    }
+
+    override fun onAction(action: DetailUiAction) {
+        when (action) {
+            DetailUiAction.Reload -> loadDetail()
+            DetailUiAction.NavigateBack -> sendEffect(DetailUiEffect.Back)
+            DetailUiAction.ToggleFavorite -> toggleFavorite()
+            DetailUiAction.ToggleWatchLater -> toggleWatchLater()
+            DetailUiAction.ToggleComments -> {
+                val next = !currentState.commentsOpen
+                updateState { copy(commentsOpen = next) }
+                if (next && currentState.comments == null) loadComments()
+            }
+            DetailUiAction.CloseComments -> updateState { copy(commentsOpen = false) }
+            DetailUiAction.ToggleFullscreen -> updateState {
+                copy(isImmersiveFullscreen = !isImmersiveFullscreen)
+            }
+            DetailUiAction.DownloadFullPost -> enqueueFullPost()
+            DetailUiAction.DownloadVideosOnly -> enqueueVideosOnly()
+            DetailUiAction.DownloadImagesOnly -> enqueueImagesOnly()
+            is DetailUiAction.OpenTag -> sendEffect(DetailUiEffect.OpenTagList(action.slug, action.label))
+            is DetailUiAction.OpenCategory -> sendEffect(DetailUiEffect.OpenCategoryList(action.slug, action.name))
+            is DetailUiAction.OpenAuthor -> sendEffect(DetailUiEffect.OpenAuthorList(action.authorId, action.name))
+            is DetailUiAction.OpenImage -> updateState { copy(lightboxImageUrl = action.url) }
+            DetailUiAction.DismissLightbox -> updateState { copy(lightboxImageUrl = null) }
+            is DetailUiAction.ClickVideo -> handleVideoClick(action.mediaId, action.fallbackUrl)
+            DetailUiAction.ConfirmResumeVideo -> {
+                val prompt = currentState.resumePrompt ?: return
+                updateState {
+                    copy(
+                        resumePrompt = null,
+                        activeVideo = VideoPlaybackSession(
+                            mediaId = prompt.mediaId,
+                            uri = prompt.uri,
+                            startPositionMs = prompt.savedPositionMs,
+                            showRestartHint = true,
+                        ),
+                    )
+                }
+            }
+            DetailUiAction.RestartVideoFromPrompt -> {
+                val prompt = currentState.resumePrompt ?: return
+                updateState {
+                    copy(
+                        resumePrompt = null,
+                        activeVideo = VideoPlaybackSession(
+                            mediaId = prompt.mediaId,
+                            uri = prompt.uri,
+                            startPositionMs = 0L,
+                            showRestartHint = false,
+                        ),
+                    )
+                }
+            }
+            DetailUiAction.DismissResumePrompt -> updateState { copy(resumePrompt = null) }
+            DetailUiAction.RestartActiveVideo -> {
+                val session = currentState.activeVideo ?: return
+                updateState {
+                    copy(
+                        activeVideo = session.copy(
+                            startPositionMs = 0L,
+                            showRestartHint = false,
+                        ),
+                    )
+                }
+            }
+            is DetailUiAction.SaveVideoCheckpoint -> viewModelScope.launch {
+                libraryRepository.savePlaybackCheckpoint(
+                    PlaybackCheckpoint(
+                        postId = currentState.postId,
+                        mediaId = action.mediaId,
+                        positionMs = action.positionMs,
+                        playWhenReady = action.playing,
+                    ),
+                )
+            }
+            DetailUiAction.CloseVideoPlayer -> updateState { copy(activeVideo = null) }
+            is DetailUiAction.SaveReadingAnchor -> viewModelScope.launch {
+                libraryRepository.saveReadingAnchor(
+                    ReadingAnchor(
+                        postId = currentState.postId,
+                        blockId = action.blockId,
+                        offsetFraction = action.offsetFraction,
+                        updatedAt = clock.now(),
+                    ),
+                )
+            }
+            DetailUiAction.DismissAnchorBanner -> updateState { copy(anchorBannerDismissed = true) }
+        }
+    }
+
+    private fun loadDetail() {
+        val id = currentState.postId
+        launchGuarded(
+            onStart = {
+                updateState { copy(isLoading = detail == null, blockingErrorMessage = null) }
+            },
+            onError = { error ->
+                viewModelScope.launch {
+                    val offline = runCatching { downloadRepository.loadOfflinePost(id) }.getOrNull()
+                    if (offline != null) {
+                        applyLoadedDetail(offline.post, offline.assets)
+                    } else {
+                        updateState {
+                            copy(
+                                isLoading = false,
+                                blockingErrorMessage = error.toUserMessage(),
+                            )
+                        }
+                    }
+                }
+            },
+        ) {
+            val offline = runCatching { downloadRepository.loadOfflinePost(id) }.getOrNull()
+            val detail = try {
+                contentRepository.getPostDetail(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                offline?.post ?: throw e
+            }
+            applyLoadedDetail(detail, offline?.assets.orEmpty())
+        }
+    }
+
+    private suspend fun applyLoadedDetail(
+        detail: PostDetail,
+        assets: Map<String, com.app.mrds.core.model.ArchiveAsset>,
+    ) {
+        updateState {
+            copy(
+                detail = detail,
+                offlineAssets = assets,
+                isLoading = false,
+                blockingErrorMessage = null,
+            )
+        }
+        val anchor = currentState.readingAnchor
+        if (anchor != null &&
+            !autoAnchorApplied &&
+            currentState.anchorRestoreMode == AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY
+        ) {
+            autoAnchorApplied = true
+            sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId))
+        }
+        runCatching {
+            libraryRepository.recordHistory(detail.toPostSummary(currentState.initialCoverUrl))
+        }
+    }
+
+    private fun loadComments() {
+        val id = currentState.postId
+        launchGuarded(
+            onStart = { updateState { copy(isCommentsLoading = true) } },
+            onError = { error ->
+                updateState { copy(isCommentsLoading = false) }
+                emitError(error)
+            },
+        ) {
+            val comments = contentRepository.getPostComments(id)
+            updateState { copy(comments = comments, isCommentsLoading = false) }
+        }
+    }
+
+    private fun toggleFavorite() {
+        val summary = currentState.toSummarySnapshot() ?: return
+        launchGuarded(onError = ::emitError) {
+            libraryRepository.toggleFavorite(summary)
+        }
+    }
+
+    private fun toggleWatchLater() {
+        val summary = currentState.toSummarySnapshot() ?: return
+        launchGuarded(onError = ::emitError) {
+            libraryRepository.toggleWatchLater(summary)
+        }
+    }
+
+    private fun enqueueFullPost() {
+        val post = currentState.detail ?: return
+        launchGuarded(onError = ::emitError) {
+            downloadRepository.enqueueFullPost(post)
+            sendEffect(DetailUiEffect.ShowMessage("已加入整帖下载队列"))
+        }
+    }
+
+    private fun enqueueVideosOnly() {
+        val post = currentState.detail ?: return
+        val videos = post.blocks.filterIsInstance<PostBlock.Video>()
+        if (videos.isEmpty()) {
+            sendEffect(DetailUiEffect.ShowMessage("当前帖子不含视频"))
+            return
+        }
+        launchGuarded(onError = ::emitError) {
+            videos.forEach { video ->
+                downloadRepository.enqueueVideo(post, video.mediaId)
+            }
+            sendEffect(DetailUiEffect.ShowMessage("已将 ${videos.size} 个视频加入下载队列"))
+        }
+    }
+
+    private fun enqueueImagesOnly() {
+        val post = currentState.detail ?: return
+        val images = post.blocks.filterIsInstance<PostBlock.Image>()
+        if (images.isEmpty()) {
+            sendEffect(DetailUiEffect.ShowMessage("当前帖子不含图片"))
+            return
+        }
+        launchGuarded(onError = ::emitError) {
+            images.forEach { image ->
+                downloadRepository.enqueueImage(post, image.mediaId)
+            }
+            sendEffect(DetailUiEffect.ShowMessage("已将 ${images.size} 张图片加入下载队列"))
+        }
+    }
+
+    private fun handleVideoClick(mediaId: String, fallbackUrl: String) {
+        val asset = currentState.offlineAssets[mediaId]
+        val resolvedUri = asset?.manifestPath?.takeIf { it.isNotBlank() }
+            ?: asset?.relativePath?.takeIf { it.isNotBlank() }
+            ?: fallbackUrl
+
+        if (resolvedUri.isBlank()) {
+            sendEffect(DetailUiEffect.ShowMessage("暂无可播放的视频源"))
+            return
+        }
+
+        viewModelScope.launch {
+            val saved = runCatching {
+                libraryRepository.getPlaybackCheckpoint(currentState.postId, mediaId)
+            }.getOrNull()
+            val savedMs = saved?.positionMs ?: 0L
+            if (savedMs > 2_000L) {
+                when (currentState.videoResumeMode) {
+                    VideoResumeMode.ASK_WITH_RESTART_HINT -> {
+                        updateState {
+                            copy(
+                                resumePrompt = VideoResumePrompt(
+                                    mediaId = mediaId,
+                                    uri = resolvedUri,
+                                    savedPositionMs = savedMs,
+                                ),
+                            )
+                        }
+                    }
+                    VideoResumeMode.AUTO_WITH_RESTART_HINT -> {
+                        updateState {
+                            copy(
+                                activeVideo = VideoPlaybackSession(
+                                    mediaId = mediaId,
+                                    uri = resolvedUri,
+                                    startPositionMs = savedMs,
+                                    showRestartHint = true,
+                                ),
+                            )
+                        }
+                    }
+                    VideoResumeMode.ALWAYS_RESTART -> {
+                        updateState {
+                            copy(
+                                activeVideo = VideoPlaybackSession(
+                                    mediaId = mediaId,
+                                    uri = resolvedUri,
+                                    startPositionMs = 0L,
+                                    showRestartHint = false,
+                                ),
+                            )
+                        }
+                    }
+                }
+            } else {
+                updateState {
+                    copy(
+                        activeVideo = VideoPlaybackSession(
+                            mediaId = mediaId,
+                            uri = resolvedUri,
+                            startPositionMs = 0L,
+                            showRestartHint = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectVideoSourceUrl(video: PostBlock.Video): String {
+        val preferH265 = currentState.preferredVideoQuality == PreferredVideoQuality.H265
+        val preferred = if (preferH265) VideoQuality.H265 else VideoQuality.H264
+        return video.sources.firstOrNull { it.quality == preferred }?.url
+            ?: video.sources.firstOrNull()?.url
+            ?: ""
+    }
+}
+
+private fun DetailUiState.toSummarySnapshot(): PostSummary? {
+    val d = detail
+    if (d != null) return d.toPostSummary(initialCoverUrl)
+    if (postId.isBlank()) return null
+    return PostSummary(
+        id = postId,
+        url = "",
+        title = initialTitle.ifBlank { postId },
+        author = null,
+        publishedAt = null,
+        publishedLabel = null,
+        categories = emptyList(),
+        coverUrl = initialCoverUrl,
+        hot = false,
+    )
+}
+
+private fun PostDetail.toPostSummary(fallbackCoverUrl: String?): PostSummary {
+    val firstImage = blocks.filterIsInstance<PostBlock.Image>().firstOrNull()?.url
+    return PostSummary(
+        id = id,
+        url = "",
+        title = title,
+        author = author,
+        publishedAt = publishedAt,
+        publishedLabel = publishedLabel,
+        categories = categories.map { it.name },
+        coverUrl = firstImage ?: fallbackCoverUrl,
+        hot = false,
+    )
+}

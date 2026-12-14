@@ -1,22 +1,52 @@
 package com.app.mrds.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.app.mrds.feature.detail.navigation.PostDetailRoute
+import com.app.mrds.feature.download.navigation.DownloadRoute
 import com.app.mrds.feature.feed.navigation.FeedRoute
-import kotlinx.serialization.ExperimentalSerializationApi
+import com.app.mrds.feature.feed.navigation.TopicKind
+import com.app.mrds.feature.feed.navigation.TopicListRoute
+import com.app.mrds.feature.profile.navigation.FavoritesRoute
+import com.app.mrds.feature.profile.navigation.HistoryRoute
+import com.app.mrds.feature.profile.navigation.ProfileRoute
+import com.app.mrds.feature.profile.navigation.WatchLaterRoute
+import com.app.mrds.feature.search.navigation.SearchRoute
+import com.app.mrds.feature.settings.navigation.SettingsRoute
+import com.app.mrds.feature.settings.navigation.SettingsSection
+import kotlinx.serialization.PolymorphicSerializer
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 
 class AppNavigationTest {
-    @OptIn(ExperimentalSerializationApi::class)
-    @Test
-    fun feedRouteKeepsItsSavedBackStackName() {
-        val serializers = navigationConfiguration.serializersModule
-        val savedName = "com.app.mrds.FeedRoute"
-        val writer = assertNotNull(serializers.getPolymorphic(NavKey::class, FeedRoute))
-        val reader = assertNotNull(serializers.getPolymorphic(NavKey::class, savedName))
+    private val json = Json { serializersModule = AppNavSerializers }
+    private val keySerializer = PolymorphicSerializer(NavKey::class)
 
-        assertEquals(savedName, writer.descriptor.serialName)
-        assertEquals(FeedRoute.serializer().descriptor, reader.descriptor)
+    @Test
+    fun feedRoutePreservesSavedWireName() {
+        val encoded = json.encodeToString(keySerializer, FeedRoute)
+        assertEquals("""{"type":"com.app.mrds.FeedRoute"}""", encoded)
+        assertEquals(FeedRoute, json.decodeFromString(keySerializer, encoded))
+    }
+
+    @Test
+    fun allNavigationKeysRoundTripPolymorphically() {
+        val keys: List<NavKey> = listOf(
+            FeedRoute,
+            TopicListRoute(TopicKind.CATEGORY, "hot", "热门"),
+            SearchRoute(initialQuery = "测试"),
+            PostDetailRoute(postId = "8316", initialTitle = "标题", initialCoverUrl = null, openComments = true),
+            DownloadRoute,
+            ProfileRoute,
+            FavoritesRoute,
+            WatchLaterRoute,
+            HistoryRoute,
+            SettingsRoute(SettingsSection.NETWORK),
+        )
+        keys.forEach { key ->
+            val encoded = json.encodeToString(keySerializer, key)
+            val decoded = json.decodeFromString(keySerializer, encoded)
+            assertEquals(key, decoded)
+        }
     }
 }

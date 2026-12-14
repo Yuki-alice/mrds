@@ -7,6 +7,8 @@ import com.app.mrds.core.database.createMrdsDatabase
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
+import com.app.mrds.core.domain.NetworkDiagnosticsRepository
+import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.network.SiteDirectory
@@ -14,6 +16,14 @@ import com.app.mrds.data.content.DefaultContentRepository
 import com.app.mrds.data.download.DefaultDownloadRepository
 import com.app.mrds.data.download.DownloadCoordinator
 import com.app.mrds.data.library.DefaultLibraryRepository
+import com.app.mrds.data.network.DefaultNetworkDiagnosticsRepository
+import com.app.mrds.data.settings.DefaultPreferencesRepository
+import com.app.mrds.feature.detail.di.detailModule
+import com.app.mrds.feature.download.di.downloadModule
+import com.app.mrds.feature.feed.di.feedModule
+import com.app.mrds.feature.profile.di.profileModule
+import com.app.mrds.feature.search.di.searchModule
+import com.app.mrds.feature.settings.di.settingsModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -47,6 +57,7 @@ internal fun appModule(
     single { get<MrdsDatabase>().library() }
     single { get<MrdsDatabase>().downloads() }
     single { get<MrdsDatabase>().offlineArchives() }
+    single { get<MrdsDatabase>().appSettings() }
 
     single { ArticlePlayback(get(), get()) }
     single {
@@ -67,7 +78,18 @@ internal fun appModule(
         )
     } onClose { it?.close() }
 
+    single<PreferencesRepository> { DefaultPreferencesRepository(get()) }
+    single<NetworkDiagnosticsRepository> { DefaultNetworkDiagnosticsRepository(get(), get()) }
     single<ContentRepository> { DefaultContentRepository(get(), get(), get()) }
     single<LibraryRepository> { DefaultLibraryRepository(get(), get(), get()) }
     single<DownloadRepository> { DefaultDownloadRepository(get()) }
+
+    includes(
+        feedModule,
+        searchModule,
+        detailModule,
+        downloadModule,
+        profileModule,
+        settingsModule,
+    )
 }

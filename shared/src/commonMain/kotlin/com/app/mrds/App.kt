@@ -1,12 +1,17 @@
 package com.app.mrds
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.LocalPlatformContext
+import com.app.mrds.core.domain.PreferencesRepository
+import com.app.mrds.core.model.AppPreferences
 import com.app.mrds.core.ui.theme.MrdsTheme
 import com.app.mrds.di.DatabaseBuilder
 import com.app.mrds.di.appModule
 import com.app.mrds.navigation.AppNavigation
 import org.koin.compose.KoinApplication
+import org.koin.compose.koinInject
 import org.koin.core.module.Module
 import org.koin.dsl.koinConfiguration
 
@@ -21,8 +26,18 @@ internal fun MrdsApp(
             modules(appModule(databaseBuilder, context, platformModule))
         },
     ) {
-        MrdsTheme {
-            AppNavigation()
+        val preferencesRepository: PreferencesRepository = koinInject()
+        val preferences by preferencesRepository.getPreferencesStream()
+            .collectAsStateWithLifecycle(initialValue = AppPreferences())
+
+        MrdsTheme(
+            themeMode = preferences.themeMode,
+            amoledBlack = preferences.amoledBlack,
+            dynamicColor = preferences.dynamicColor,
+        ) {
+            AppNavigation(
+                floatingNavBar = preferences.floatingNavBar,
+            )
         }
     }
 }

@@ -10,6 +10,9 @@ import com.app.mrds.core.database.PostIndexEntry
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
+import com.app.mrds.core.domain.NetworkDiagnosticsRepository
+import com.app.mrds.core.domain.PreferencesRepository
+import com.app.mrds.feature.settings.navigation.SettingsSection
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostDetail
 import com.app.mrds.core.model.PostSummary
@@ -55,6 +58,8 @@ class AppModuleTest {
                     PlatformContext::class,
                     CoroutineScope::class,
                     Clock::class,
+                    SettingsSection::class,
+                    Boolean::class,
                 ),
             )
             val firstSession = koinApplication { modules(graph) }
@@ -113,6 +118,10 @@ class AppModuleTest {
 
                     val dl = reopenedSession.koin.get<DownloadRepository>()
                     assertNotNull(dl.loadOfflinePost("9001"))
+
+                    val prefs = reopenedSession.koin.get<PreferencesRepository>()
+                    assertNotNull(prefs.getPreferences())
+                    assertNotNull(reopenedSession.koin.get<NetworkDiagnosticsRepository>())
                 }
             } finally {
                 reopenedSession.close()
