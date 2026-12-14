@@ -14,6 +14,7 @@ import com.app.mrds.core.model.ArchiveTypeFilter
 import com.app.mrds.core.model.DownloadKind
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.model.DownloadedMediaItem
 import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.model.OfflinePostContent
 import com.app.mrds.core.model.PostBlock
@@ -31,8 +32,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 internal class DownloadCoordinator(
     private val downloadDao: DownloadDao,
@@ -41,10 +45,12 @@ internal class DownloadCoordinator(
     private val fileSystem: ArchiveFileSystem,
     private val scope: CoroutineScope,
     private val clock: Clock = Clock.System,
+    maxConcurrentDownloads: Int = 2,
 ) {
     private val coordinatorMutex = Mutex()
     private val manifestMutex = Mutex()
     private val activeJobs = HashMap<String, Job>()
+    private val concurrencySemaphore = Semaphore(maxConcurrentDownloads.coerceIn(1, 3))
 
     fun observeTasks(): Flow<List<DownloadTask>> =
         downloadDao.observeAll().map { list -> list.map { it.toDomain() } }
@@ -71,12 +77,51 @@ internal class DownloadCoordinator(
                 .filter { archive ->
                     when (filter) {
                         ArchiveTypeFilter.ALL -> true
-                        ArchiveTypeFilter.POST -> true
+                        ArchiveTypeFilter.POST -> archive.isFullPost
                         ArchiveTypeFilter.VIDEO -> archive.videoCount > 0
                         ArchiveTypeFilter.IMAGE -> archive.imageCount > 0
                     }
                 }
                 .toList()
+        }
+    }
+
+    fun observeDownloadedMedia(query: String, wantVideos: Boolean): Flow<List<DownloadedMediaItem>> {
+        val source = if (query.isBlank()) {
+            offlineArchiveDao.observeAll()
+        } else {
+            val ftsQuery = ArchiveSearchTokenizer.toFtsQuery(query) ?: return flowOf(emptyList())
+            offlineArchiveDao.searchByFts(ftsQuery)
+        }
+        return source.map { rows ->
+            val result = mutableListOf<DownloadedMediaItem>()
+            for (row in rows) {
+                val hasTarget = if (wantVideos) row.videoCount > 0 else row.imageCount > 0
+                if (!hasTarget) continue
+                val text = fileSystem.readText(row.manifestPath) ?: continue
+                val manifest = runCatching { PostArchiveManifestDto.decodeFromJson(text) }.getOrNull() ?: continue
+                val archivedAt = Instant.fromEpochMilliseconds(manifest.archivedAtEpochMillis)
+                for (asset in manifest.assets) {
+                    val kind = ArchiveAssetKind.valueOf(asset.kind)
+                    val matches = if (wantVideos) kind != ArchiveAssetKind.IMAGE else kind == ArchiveAssetKind.IMAGE
+                    if (matches) {
+                        result.add(
+                            DownloadedMediaItem(
+                                postId = row.postId,
+                                postTitle = row.title,
+                                mediaId = asset.mediaId,
+                                kind = kind,
+                                relativePath = asset.relativePath,
+                                manifestPath = asset.manifestPath,
+                                bytes = asset.bytes,
+                                archivedAt = archivedAt,
+                                belongsToFullPost = row.isFullPost,
+                            ),
+                        )
+                    }
+                }
+            }
+            result
         }
     }
 
@@ -119,6 +164,8 @@ internal class DownloadCoordinator(
                 return@withLock existing.toDomain()
             }
             ensureManifestMetadata(post)
+            val existingArchive = offlineArchiveDao.findByPostId(cleanPostId)
+            refreshOfflineArchiveIndex(cleanPostId, overrideFullPost = existingArchive?.isFullPost ?: false)
             val now = clock.now().toEpochMilliseconds()
             val entity = DownloadTaskEntity(
                 taskId = taskId,
@@ -150,13 +197,14 @@ internal class DownloadCoordinator(
         val existingArchive = offlineArchiveDao.findByPostId(cleanPostId)
         val activeChildren = specs.any { activeJobs[assetTaskId(cleanPostId, it.mediaId)]?.isActive == true }
         if (existingParent != null &&
-            (activeChildren || (existingParent.state == DownloadState.COMPLETED.name && existingArchive?.integrityStatus == ArchiveIntegrity.COMPLETE.name))
+            (activeChildren || (existingParent.state == DownloadState.COMPLETED.name && existingArchive?.isFullPost == true && existingArchive.integrityStatus == ArchiveIntegrity.COMPLETE.name))
         ) {
             return@withLock existingParent.toDomain()
         }
 
         val manifestPath = postManifestPath(cleanPostId)
         ensureManifestMetadata(post)
+        refreshOfflineArchiveIndex(cleanPostId, overrideFullPost = true)
         val now = clock.now().toEpochMilliseconds()
 
         if (specs.isEmpty()) {
@@ -339,6 +387,39 @@ internal class DownloadCoordinator(
         }
     }
 
+    suspend fun removeTask(taskId: String) {
+        val task = downloadDao.findById(taskId) ?: return
+        if (task.kind == DownloadKind.POST.name) {
+            for (child in downloadDao.findByParent(task.taskId)) {
+                activeJobs.remove(child.taskId)?.cancel()
+                downloadDao.deleteById(child.taskId)
+            }
+        } else {
+            activeJobs.remove(taskId)?.cancel()
+        }
+        downloadDao.deleteById(taskId)
+    }
+
+    suspend fun pauseAll() {
+        val targets = downloadDao.listAll().filter {
+            it.kind != DownloadKind.POST.name &&
+                (it.state == DownloadState.RUNNING.name || it.state == DownloadState.QUEUED.name)
+        }
+        for (task in targets) {
+            pauseTask(task.taskId)
+        }
+    }
+
+    suspend fun resumeAll() {
+        val targets = downloadDao.listAll().filter {
+            it.kind != DownloadKind.POST.name &&
+                (it.state == DownloadState.PAUSED.name || it.state == DownloadState.FAILED.name)
+        }
+        for (task in targets) {
+            runCatching { resumeTask(task.taskId) }
+        }
+    }
+
     suspend fun deleteArchive(postId: String) {
         val cleanPostId = ArchiveRelativePaths.validateSingleSegment(postId)
         val leafIds = coordinatorMutex.withLock {
@@ -356,6 +437,45 @@ internal class DownloadCoordinator(
         fileSystem.deleteRecursively(cleanPostId)
     }
 
+    suspend fun deleteMediaAsset(postId: String, mediaId: String) {
+        val cleanPostId = ArchiveRelativePaths.validateSingleSegment(postId)
+        val cleanMediaId = ArchiveRelativePaths.validateSingleSegment(mediaId)
+        val taskId = assetTaskId(cleanPostId, cleanMediaId)
+        coordinatorMutex.withLock {
+            activeJobs.remove(taskId)?.cancel()
+            downloadDao.deleteById(taskId)
+        }
+        engine.cancel(taskId)
+
+        var shouldDeleteWholePost = false
+        var targetToDelete: String? = null
+        manifestMutex.withLock {
+            val manifestPath = postManifestPath(cleanPostId)
+            val jsonText = fileSystem.readText(manifestPath) ?: return@withLock
+            val dto = runCatching { PostArchiveManifestDto.decodeFromJson(jsonText) }.getOrNull() ?: return@withLock
+            val removed = dto.assets.firstOrNull { it.mediaId == cleanMediaId }
+            val remaining = dto.assets.filterNot { it.mediaId == cleanMediaId }
+            targetToDelete = when (removed?.kind) {
+                ArchiveAssetKind.VIDEO_HLS.name, ArchiveAssetKind.VIDEO_MP4.name ->
+                    ArchiveRelativePaths.parentOf(removed.relativePath)
+                else -> removed?.relativePath
+            }
+            val existingArchive = offlineArchiveDao.findByPostId(cleanPostId)
+            if (remaining.isEmpty() && existingArchive?.isFullPost == false) {
+                shouldDeleteWholePost = true
+            } else {
+                val updated = dto.copy(assets = remaining).validateStructure()
+                fileSystem.writeTextAtomic(manifestPath, updated.encodeToJson())
+            }
+        }
+        if (shouldDeleteWholePost) {
+            deleteArchive(cleanPostId)
+        } else {
+            targetToDelete?.let { fileSystem.deleteRecursively(it) }
+            refreshOfflineArchiveIndex(cleanPostId)
+        }
+    }
+
     suspend fun loadOfflinePost(postId: String): OfflinePostContent? {
         val cleanPostId = runCatching { ArchiveRelativePaths.validateSingleSegment(postId) }.getOrNull() ?: return null
         val text = fileSystem.readText(postManifestPath(cleanPostId)) ?: return null
@@ -371,7 +491,7 @@ internal class DownloadCoordinator(
         val now = clock.now().toEpochMilliseconds()
 
         for (archive in archives) {
-            val integrity = verifyArchiveIntegrity(archive.postId)
+            val integrity = verifyArchiveIntegrity(archive.postId, archive.isFullPost)
             offlineArchiveDao.updateIntegrity(archive.postId, integrity.name, now)
             when (integrity) {
                 ArchiveIntegrity.COMPLETE -> completeCount++
@@ -474,22 +594,24 @@ internal class DownloadCoordinator(
         val taskId = initialEntity.taskId
         val job = scope.launch {
             try {
-                downloadDao.updateState(
-                    taskId = taskId,
-                    state = DownloadState.RUNNING.name,
-                    stopReason = 0,
-                    failureReason = null,
-                    updatedAtEpochMillis = clock.now().toEpochMilliseconds(),
-                )
-                initialEntity.parentTaskId?.let { recomputeParentTaskState(it) }
+                concurrencySemaphore.withPermit {
+                    downloadDao.updateState(
+                        taskId = taskId,
+                        state = DownloadState.RUNNING.name,
+                        stopReason = 0,
+                        failureReason = null,
+                        updatedAtEpochMillis = clock.now().toEpochMilliseconds(),
+                    )
+                    initialEntity.parentTaskId?.let { recomputeParentTaskState(it) }
 
-                val result = executeDownload(taskId, cleanPostId, spec)
-                recordAssetSuccess(
-                    post = post,
-                    spec = spec,
-                    result = result,
-                    taskEntity = initialEntity,
-                )
+                    val result = executeDownload(taskId, cleanPostId, spec)
+                    recordAssetSuccess(
+                        post = post,
+                        spec = spec,
+                        result = result,
+                        taskEntity = initialEntity,
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -598,13 +720,17 @@ internal class DownloadCoordinator(
         }
     }
 
-    private suspend fun refreshOfflineArchiveIndex(postId: String): OfflineArchiveEntity? {
+    private suspend fun refreshOfflineArchiveIndex(
+        postId: String,
+        overrideFullPost: Boolean? = null,
+    ): OfflineArchiveEntity? {
         val cleanPostId = ArchiveRelativePaths.validateSingleSegment(postId)
         val manifestPath = postManifestPath(cleanPostId)
         val jsonText = fileSystem.readText(manifestPath) ?: return null
         val dto = runCatching { PostArchiveManifestDto.decodeFromJson(jsonText) }.getOrNull() ?: return null
         val offline = dto.toDomain()
-        val integrity = verifyArchiveIntegrity(cleanPostId)
+        val isFullPost = overrideFullPost ?: offlineArchiveDao.findByPostId(cleanPostId)?.isFullPost ?: true
+        val integrity = verifyArchiveIntegrity(cleanPostId, isFullPost)
         val tagsList = offline.post.tags.mapNotNull { it.text.trim().ifBlank { null } } +
             offline.post.categories.mapNotNull { it.name.trim().ifBlank { null } }
         val bodyText = offline.post.blocks.mapNotNull { block ->
@@ -636,12 +762,13 @@ internal class DownloadCoordinator(
             ),
             archivedAtEpochMillis = dto.archivedAtEpochMillis,
             updatedAtEpochMillis = now,
+            isFullPost = isFullPost,
         )
         offlineArchiveDao.upsert(entity)
         return entity
     }
 
-    private suspend fun verifyArchiveIntegrity(postId: String): ArchiveIntegrity {
+    private suspend fun verifyArchiveIntegrity(postId: String, isFullPost: Boolean): ArchiveIntegrity {
         val manifestText = fileSystem.readText(postManifestPath(postId)) ?: return ArchiveIntegrity.MISSING
         val manifest = runCatching { PostArchiveManifestDto.decodeFromJson(manifestText) }.getOrNull()
             ?: return ArchiveIntegrity.NEEDS_REPAIR
@@ -655,6 +782,10 @@ internal class DownloadCoordinator(
                 ArchiveAssetKind.VIDEO_HLS -> verifyHlsAsset(asset)
             }
             if (!ok) return ArchiveIntegrity.NEEDS_REPAIR
+        }
+
+        if (!isFullPost) {
+            return ArchiveIntegrity.COMPLETE
         }
 
         val expectedMediaCount = manifest.blocks.count { block ->

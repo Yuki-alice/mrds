@@ -3,6 +3,7 @@ package com.app.mrds.data.download
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.model.ArchiveTypeFilter
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.model.DownloadedMediaItem
 import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.model.OfflinePostContent
 import com.app.mrds.core.model.PostDetail
@@ -23,6 +24,12 @@ internal class DefaultDownloadRepository(
     override fun searchArchivesStream(query: String, filter: ArchiveTypeFilter): Flow<List<OfflineArchive>> =
         coordinator.searchArchives(query, filter)
 
+    override fun getDownloadedVideosStream(query: String): Flow<List<DownloadedMediaItem>> =
+        coordinator.observeDownloadedMedia(query = query, wantVideos = true)
+
+    override fun getDownloadedImagesStream(query: String): Flow<List<DownloadedMediaItem>> =
+        coordinator.observeDownloadedMedia(query = query, wantVideos = false)
+
     override suspend fun enqueueImage(post: PostDetail, mediaId: String): DownloadTask =
         coordinator.enqueueImage(post, mediaId)
 
@@ -40,7 +47,16 @@ internal class DefaultDownloadRepository(
 
     override suspend fun cancelTask(taskId: String) = coordinator.cancelTask(taskId)
 
+    override suspend fun removeTask(taskId: String) = coordinator.removeTask(taskId)
+
+    override suspend fun pauseAll() = coordinator.pauseAll()
+
+    override suspend fun resumeAll() = coordinator.resumeAll()
+
     override suspend fun deleteArchive(postId: String) = coordinator.deleteArchive(postId)
+
+    override suspend fun deleteMediaAsset(postId: String, mediaId: String) =
+        coordinator.deleteMediaAsset(postId, mediaId)
 
     override suspend fun loadOfflinePost(postId: String): OfflinePostContent? =
         coordinator.loadOfflinePost(postId)

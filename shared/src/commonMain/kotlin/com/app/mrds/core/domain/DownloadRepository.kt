@@ -2,6 +2,7 @@ package com.app.mrds.core.domain
 
 import com.app.mrds.core.model.ArchiveTypeFilter
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.model.DownloadedMediaItem
 import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.model.OfflinePostContent
 import com.app.mrds.core.model.PostDetail
@@ -17,7 +18,11 @@ interface DownloadRepository {
 
     fun getArchiveStream(postId: String): Flow<OfflineArchive?>
 
-    fun searchArchivesStream(query: String, filter: ArchiveTypeFilter = ArchiveTypeFilter.ALL): Flow<List<OfflineArchive>>
+    fun searchArchivesStream(query: String, filter: ArchiveTypeFilter = ArchiveTypeFilter.POST): Flow<List<OfflineArchive>>
+
+    fun getDownloadedVideosStream(query: String = ""): Flow<List<DownloadedMediaItem>>
+
+    fun getDownloadedImagesStream(query: String = ""): Flow<List<DownloadedMediaItem>>
 
     suspend fun enqueueImage(post: PostDetail, mediaId: String): DownloadTask
 
@@ -33,7 +38,15 @@ interface DownloadRepository {
 
     suspend fun cancelTask(taskId: String)
 
+    suspend fun removeTask(taskId: String)
+
+    suspend fun pauseAll()
+
+    suspend fun resumeAll()
+
     suspend fun deleteArchive(postId: String)
+
+    suspend fun deleteMediaAsset(postId: String, mediaId: String)
 
     suspend fun loadOfflinePost(postId: String): OfflinePostContent?
 

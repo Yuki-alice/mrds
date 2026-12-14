@@ -59,4 +59,5 @@ internal fun OfflineArchiveEntity.toDomain(): OfflineArchive = OfflineArchive(
     bodyText = bodyText,
     archivedAt = Instant.fromEpochMilliseconds(archivedAtEpochMillis),
     updatedAt = Instant.fromEpochMilliseconds(updatedAtEpochMillis),
+    isFullPost = isFullPost,
 )

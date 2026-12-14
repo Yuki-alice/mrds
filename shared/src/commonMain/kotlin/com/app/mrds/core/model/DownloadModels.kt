@@ -80,6 +80,19 @@ data class OfflineArchive(
     val bodyText: String,
     val archivedAt: Instant,
     val updatedAt: Instant,
+    val isFullPost: Boolean = true,
+)
+
+data class DownloadedMediaItem(
+    val postId: String,
+    val postTitle: String,
+    val mediaId: String,
+    val kind: ArchiveAssetKind,
+    val relativePath: String,
+    val manifestPath: String?,
+    val bytes: Long,
+    val archivedAt: Instant,
+    val belongsToFullPost: Boolean,
 )
 
 data class OfflinePostContent(

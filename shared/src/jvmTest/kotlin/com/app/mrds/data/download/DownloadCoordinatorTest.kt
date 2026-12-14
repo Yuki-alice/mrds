@@ -209,6 +209,37 @@ class DownloadCoordinatorTest {
             assertNotNull(offline8316)
             assertEquals(2, offline8316.assets.size)
 
+            // 4b) Flat Videos & Images streams aggregate full-post media AND standalone media.
+            val fullVideos = repo.getDownloadedVideosStream().first()
+            assertTrue(fullVideos.any { it.postId == "8316" && it.mediaId == "vid-0" && it.belongsToFullPost })
+            val fullImages = repo.getDownloadedImagesStream().first()
+            assertTrue(fullImages.any { it.postId == "8316" && it.mediaId == "img-0" && it.belongsToFullPost })
+            assertTrue(fullImages.any { it.postId == "46368" && it.mediaId == "img-0" })
+
+            // 4c) Standalone image download appears in Images stream without creating a full-post entry.
+            val standalonePost = PostDetail(
+                id = "7700",
+                title = "单图下载测试",
+                author = "Author",
+                authorId = "1",
+                publishedAt = null,
+                publishedLabel = null,
+                categories = emptyList(),
+                tags = emptyList(),
+                blocks = listOf(PostBlock.Image("b0", "solo-img", "https://pic.tukqxb.cn/solo.png", "Solo")),
+                filteredNodes = 0,
+            )
+            repo.enqueueImage(standalonePost, "solo-img")
+            coordinator.awaitIdle()
+            assertEquals(emptyList(), repo.searchArchivesStream("单图下载测试", ArchiveTypeFilter.POST).first())
+            val soloImgs = repo.getDownloadedImagesStream("单图下载测试").first()
+            assertEquals(1, soloImgs.size)
+            assertFalse(soloImgs.single().belongsToFullPost)
+            repo.deleteMediaAsset("7700", "solo-img")
+            assertEquals(emptyList(), repo.getDownloadedImagesStream("单图下载测试").first())
+            repo.pauseAll()
+            repo.resumeAll()
+
             // 5) Offline FTS4 search by keyword + filter (zero network).
             assertEquals(listOf("8316"), repo.searchArchivesStream("离线", ArchiveTypeFilter.VIDEO).first().map { it.postId })
             assertEquals(emptyList(), repo.searchArchivesStream("离线", ArchiveTypeFilter.IMAGE).first()
