@@ -40,6 +40,9 @@ interface DownloadDao {
     @Query("SELECT * FROM download_task ORDER BY updatedAtEpochMillis DESC, createdAtEpochMillis DESC")
     fun observeAll(): Flow<List<DownloadTaskEntity>>
 
+    @Query("SELECT * FROM download_task ORDER BY updatedAtEpochMillis DESC, createdAtEpochMillis DESC")
+    suspend fun listAll(): List<DownloadTaskEntity>
+
     @Query("SELECT * FROM download_task WHERE postId = :postId ORDER BY createdAtEpochMillis ASC")
     fun observeByPost(postId: String): Flow<List<DownloadTaskEntity>>
 

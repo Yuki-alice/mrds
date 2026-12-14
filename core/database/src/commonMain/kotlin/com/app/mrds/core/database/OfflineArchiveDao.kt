@@ -1,5 +1,6 @@
 package com.app.mrds.core.database
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
 import androidx.room3.Fts4
@@ -31,6 +32,7 @@ data class OfflineArchiveEntity(
     val searchTokens: String,
     val archivedAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
+    @ColumnInfo(defaultValue = "1") val isFullPost: Boolean = true,
 )
 
 @Fts4(contentEntity = OfflineArchiveEntity::class)
