@@ -23,11 +23,11 @@ import coil3.serviceLoaderEnabled
 import coil3.size.Precision
 import coil3.size.Scale
 import coil3.toUri
+import com.app.mrds.core.network.createPublicHttpClient
 import com.github.panpf.zoomimage.coil.CoilHttpImageSource
 import com.github.panpf.zoomimage.subsampling.SubsamplingImage
 import com.github.panpf.zoomimage.subsampling.toByteArray
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +87,9 @@ private class ArticleImageFetcherFactory(
             }
             limited.buffer().use { checkNotNull(response.body).writeTo(it) }
             require(length == null || length == buffer.size)
-            val bytes = ArticleImageFormat.unpack(buffer.readByteArray())
+            val bytes = withContext(Dispatchers.Default) {
+                ArticleImageFormat.unpack(buffer.readByteArray())
+            }
             // The original transport headers (including encrypted length) don't describe the image.
             block(response.copy(headers = NetworkHeaders.EMPTY, body = NetworkResponseBody(Buffer().write(bytes))))
         }
@@ -103,19 +105,13 @@ internal class ArticleImageLoader(
     private val context: PlatformContext,
     origins: Set<String> = setOf("https://pic.tukqxb.cn"),
     cacheDirectory: Path? = null,
+    sharedClient: HttpClient? = null,
 ) : AutoCloseable {
-    private val client = HttpClient {
-        followRedirects = false
-        expectSuccess = false
-        install(HttpTimeout) {
-            connectTimeoutMillis = 8_000
-            socketTimeoutMillis = 15_000
-            requestTimeoutMillis = 30_000
-        }
-    }
+    private val client = createPublicHttpClient(sharedClient?.engine, timeoutMs = 30_000L, image = true)
     private val ownedCache = cacheDirectory?.let { DiskCache.Builder().directory(it).build() }
     val coil: ImageLoader = ImageLoader.Builder(context)
         .serviceLoaderEnabled(false)
+        .decoderCoroutineContext(Dispatchers.Default.limitedParallelism(3))
         .apply { if (ownedCache != null) diskCache(ownedCache) }
         .components {
             add(Keyer<ArticleImageModel> { data, _ -> data.key })

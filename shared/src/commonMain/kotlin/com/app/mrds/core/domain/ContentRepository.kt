@@ -9,23 +9,23 @@ import com.app.mrds.core.model.PostSummary
 import kotlinx.coroutines.flow.Flow
 
 interface ContentRepository {
-    suspend fun getHomePage(page: Int = 1): PostPage
+    suspend fun getHomePage(page: Int = 1, forceRefresh: Boolean = false): PostPage
 
     suspend fun getCategories(): List<Category>
 
-    suspend fun getCategoryPage(slug: String, page: Int = 1): PostPage
+    suspend fun getCategoryPage(slug: String, page: Int = 1, forceRefresh: Boolean = false): PostPage
 
-    suspend fun searchPosts(query: String, page: Int = 1): PostPage
+    suspend fun searchPosts(query: String, page: Int = 1, forceRefresh: Boolean = false): PostPage
 
-    suspend fun getTagPage(slug: String, page: Int = 1): PostPage
+    suspend fun getTagPage(slug: String, page: Int = 1, forceRefresh: Boolean = false): PostPage
 
-    suspend fun getAuthorPage(authorId: String, page: Int = 1): PostPage
+    suspend fun getAuthorPage(authorId: String, page: Int = 1, forceRefresh: Boolean = false): PostPage
 
-    suspend fun getArchiveIndexPage(page: Int = 1): ArchiveIndexPage
+    suspend fun getArchiveIndexPage(page: Int = 1, forceRefresh: Boolean = false): ArchiveIndexPage
 
-    suspend fun getPostDetail(postId: String): PostDetail
+    suspend fun getPostDetail(postId: String, forceRefresh: Boolean = false): PostDetail
 
-    suspend fun getPostComments(postId: String): CommentList
+    suspend fun getPostComments(postId: String, forceRefresh: Boolean = false): CommentList
 
     fun getIndexedPostStream(postId: String): Flow<PostSummary?>
 }

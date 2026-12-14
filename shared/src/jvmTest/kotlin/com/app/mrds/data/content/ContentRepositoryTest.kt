@@ -150,10 +150,12 @@ class ContentRepositoryTest {
             assertEquals("沙发", comments.items.single().text)
 
             failDetail = true
+            assertEquals(detail, repo.getPostDetail("8316"))
             assertFailsWith<Throwable> {
-                repo.getPostDetail("8316")
+                repo.getPostDetail("8316", forceRefresh = true)
             }
         } finally {
+            repo.close()
             directory.close()
             mockClient.close()
             db.close()

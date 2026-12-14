@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,7 +43,7 @@ class DownloadCoordinatorTest {
     private class FakeMediaDownloadEngine(
         private val fileSystem: ArchiveFileSystem,
     ) : MediaDownloadEngine {
-        val calls = mutableListOf<String>()
+        val calls = CopyOnWriteArrayList<String>()
         val failingMediaIds = mutableSetOf<String>()
 
         override suspend fun downloadAsset(
@@ -181,6 +182,8 @@ class DownloadCoordinatorTest {
             repo.enqueueFullPost(fullPost)
             coordinator.awaitIdle()
 
+            val video = repo.getPostTasksStream("8316").first().single { it.mediaId == "vid-0" }
+            assertEquals(DownloadState.COMPLETED, video.state, video.failureReason)
             val partialArchive = repo.getArchiveStream("8316").first()
             assertNotNull(partialArchive)
             assertEquals(ArchiveIntegrity.PARTIAL, partialArchive.integrity)

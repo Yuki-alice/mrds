@@ -175,7 +175,7 @@ internal fun PostCoverThumbnail(
     title: String,
     imageLoader: ArticleImageLoader,
     modifier: Modifier = Modifier,
-    previewSize: Int = 640,
+    previewSize: Int = 384,
 ) {
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),

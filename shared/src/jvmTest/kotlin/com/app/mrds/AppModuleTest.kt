@@ -12,7 +12,6 @@ import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
 import com.app.mrds.core.domain.NetworkDiagnosticsRepository
 import com.app.mrds.core.domain.PreferencesRepository
-import com.app.mrds.feature.settings.navigation.SettingsSection
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostDetail
 import com.app.mrds.core.model.PostSummary
@@ -22,6 +21,7 @@ import com.app.mrds.di.DATABASE_NAME
 import com.app.mrds.di.DatabaseBuilder
 import com.app.mrds.di.appModule
 import com.app.mrds.di.jvmPlatformModule
+import com.app.mrds.feature.settings.navigation.SettingsSection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -59,6 +59,7 @@ class AppModuleTest {
                     CoroutineScope::class,
                     Clock::class,
                     SettingsSection::class,
+                    com.app.mrds.feature.feed.navigation.TopicKind::class,
                     Boolean::class,
                 ),
             )

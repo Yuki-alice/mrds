@@ -11,6 +11,7 @@ import com.app.mrds.core.domain.NetworkDiagnosticsRepository
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.media.ArticlePlayback
+import com.app.mrds.core.network.PublicTransport
 import com.app.mrds.core.network.SiteDirectory
 import com.app.mrds.data.content.DefaultContentRepository
 import com.app.mrds.data.download.DefaultDownloadRepository
@@ -48,7 +49,8 @@ internal fun appModule(
 
     single<PlatformContext> { context }
     single<Clock> { Clock.System }
-    single { ArticleImageLoader(get()) } onClose { it?.close() }
+    single { PublicTransport() } onClose { it?.close() }
+    single { ArticleImageLoader(get(), sharedClient = get<PublicTransport>().client) } onClose { it?.close() }
     single { databaseBuilder }
     single { createMrdsDatabase(get<DatabaseBuilder>().create()) } onClose { it?.close() }
 
@@ -62,6 +64,7 @@ internal fun appModule(
     single { ArticlePlayback(get(), get()) }
     single {
         SiteDirectory(
+            httpClient = get<PublicTransport>().client,
             cache = get(),
             networkMonitor = get(),
         )
@@ -80,7 +83,8 @@ internal fun appModule(
 
     single<PreferencesRepository> { DefaultPreferencesRepository(get()) }
     single<NetworkDiagnosticsRepository> { DefaultNetworkDiagnosticsRepository(get(), get()) }
-    single<ContentRepository> { DefaultContentRepository(get(), get(), get()) }
+    single { DefaultContentRepository(get(), get(), get()) } onClose { it?.close() }
+    single<ContentRepository> { get<DefaultContentRepository>() }
     single<LibraryRepository> { DefaultLibraryRepository(get(), get(), get()) }
     single<DownloadRepository> { DefaultDownloadRepository(get()) }
 
