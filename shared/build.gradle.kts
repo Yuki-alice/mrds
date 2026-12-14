@@ -96,7 +96,11 @@ kotlin {
             implementation(libs.kotlinx.serialization.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
             implementation(libs.navigation3.ui)
+            implementation(libs.material3.adaptive)
+            implementation(libs.lifecycle.runtime.compose)
+            implementation(libs.lifecycle.viewmodel.navigation3)
         }
         if (verifyAndroidPlayback) {
             androidMain.get().kotlin.srcDir("src/androidPlaybackCheck/kotlin")
@@ -138,6 +142,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
         jvmTest.dependencies {
