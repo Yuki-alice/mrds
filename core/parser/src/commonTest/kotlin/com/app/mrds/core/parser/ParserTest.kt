@@ -68,6 +68,13 @@ class ParserTest {
             <article><div class="post-card"><a href="/archives/1/">first</a></div></article>
             <article class="ad-item"><div class="post-card"><a href="/archives/2/">second</a></div></article>
             <article><div class="post-card post-card-ads"><a href="/archives/3/">third</a></div></article>
+            <article>
+              <a href="/archives/193721/">
+                <div class="post-card">
+                  <div class="post-card-mask"><div class="post-card-container"><div class="post-card-info"></div></div></div>
+                </div>
+              </a>
+            </article>
         """
         assertEquals(listOf("1"), ListParser.parse(html, url).items.map { it.id })
         assertFailsWith<IllegalArgumentException> { DetailParser.parse("<html>not a post</html>", url) }

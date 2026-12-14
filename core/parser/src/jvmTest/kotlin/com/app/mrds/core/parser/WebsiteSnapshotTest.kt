@@ -13,9 +13,9 @@ class WebsiteSnapshotTest {
         val base = "https://mrds.com/"
         val home = read("list-home.html")
         val list = ListParser.parse(home, base)
-        assertEquals(30, list.items.size)
-        assertEquals(3, list.items.count { it.title.isBlank() })
-        assertEquals(30, list.items.count { !it.cover.isNullOrBlank() })
+        assertEquals(27, list.items.size)
+        assertEquals(0, list.items.count { it.title.isBlank() })
+        assertEquals(27, list.items.count { !it.cover.isNullOrBlank() })
         assertEquals(17, list.items.count { it.hot })
         assertEquals(2132, list.pagination.total)
         assertEquals(base + "page/2/", list.pagination.next)

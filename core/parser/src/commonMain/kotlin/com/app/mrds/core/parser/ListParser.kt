@@ -31,6 +31,12 @@ object ListParser {
                 if (title.isEmpty()) title = clean(el.selectFirst(".post-card img")?.attr("alt"))
             }
 
+            // 站内宣传横幅常伪装为无标题且信息栏完全空白的归档卡片，予以过滤。
+            val infoEl = el.selectFirst(".post-card-info")
+            if (titleEl == null && title.isEmpty() && infoEl != null && clean(infoEl.text()).isEmpty()) {
+                continue
+            }
+
             // 作者
             var author = clean(el.selectFirst(".post-card-info span[itemprop=author]")?.text())
                 .replace(Regex("[•·]\\s*$"), "")
