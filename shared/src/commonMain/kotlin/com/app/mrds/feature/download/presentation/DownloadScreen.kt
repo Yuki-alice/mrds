@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +48,7 @@ import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.MrdsEmptyState
+import com.app.mrds.core.ui.component.formatBytes
 import com.app.mrds.core.ui.icon.MrdsIcons
 import com.app.mrds.core.ui.theme.MrdsThemeExtras
 import org.koin.compose.viewmodel.koinViewModel
@@ -84,6 +86,7 @@ internal fun DownloadScreen(
     onAction: (DownloadUiAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scrollStates = rememberSaveableStateHolder()
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -162,21 +165,24 @@ internal fun DownloadScreen(
             }
         },
     ) { innerPadding ->
-        when (state.activeTab) {
-            DownloadTopTab.DOWNLOADED -> DownloadedContentList(
-                state = state,
-                onAction = onAction,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
-            DownloadTopTab.ACTIVE -> ActiveDownloadsList(
-                tasks = state.activeTasks,
-                onAction = onAction,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
+        val scrollKey = if (state.activeTab == DownloadTopTab.ACTIVE) "active" else state.mediaFilter.name
+        scrollStates.SaveableStateProvider(scrollKey) {
+            when (state.activeTab) {
+                DownloadTopTab.DOWNLOADED -> DownloadedContentList(
+                    state = state,
+                    onAction = onAction,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+                DownloadTopTab.ACTIVE -> ActiveDownloadsList(
+                    tasks = state.activeTasks,
+                    onAction = onAction,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+            }
         }
     }
 }
@@ -457,18 +463,4 @@ private fun DownloadTask.statusSummary(): String {
         formatBytes(bytesDownloaded)
     }
     return "$stateLabel · $sizeLabel"
-}
-
-internal fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val kb = bytes / 1024.0
-    if (kb < 1024) return "${kb.toInt().coerceAtLeast(1)} KB"
-    val mb = kb / 1024.0
-    if (mb < 1024) {
-        val tenths = ((mb * 10.0).toInt()) / 10.0
-        return "$tenths MB"
-    }
-    val gb = mb / 1024.0
-    val hundredths = ((gb * 100.0).toInt()) / 100.0
-    return "$hundredths GB"
 }

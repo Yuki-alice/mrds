@@ -3,11 +3,13 @@ package com.app.mrds.core.ui.adaptive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +22,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -90,24 +91,18 @@ internal fun MrdsAdaptiveNavShell(
     onSelectDestination: (MrdsTopDestination) -> Unit,
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {
-    if (!showPrimaryNavigation) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                content = { content(innerPadding) },
-            )
-        }
-        return
-    }
+    val showRail = showPrimaryNavigation && layout.showNavigationRail
+    val showFloatingBar = showPrimaryNavigation && !layout.showNavigationRail && floatingNavBar
+    val showBottomBar = showPrimaryNavigation && !layout.showNavigationRail && !floatingNavBar
+    val overlayPadding = PaddingValues(bottom = if (showFloatingBar) 84.dp else 0.dp)
 
-    if (layout.showNavigationRail) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Row(modifier = Modifier.fillMaxSize()) {
+    // Keep content in one fixed composition slot so resizing across breakpoints never remounts NavDisplay.
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (showRail) {
                 NavigationRail(
                     modifier = Modifier.fillMaxHeight(),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -128,66 +123,50 @@ internal fun MrdsAdaptiveNavShell(
                     }
                     Spacer(modifier = Modifier.weight(1f))
                 }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            ) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
-                    content = { content(PaddingValues(0.dp)) },
-                )
-            }
-        }
-        return
-    }
-
-    if (floatingNavBar) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                content(
-                    PaddingValues(
-                        top = innerPadding.calculateTopPadding(),
-                        bottom = innerPadding.calculateBottomPadding() + 84.dp,
-                    ),
-                )
-                FloatingPillNavigationBar(
-                    currentDestination = currentDestination,
-                    downloadBadgeCount = downloadBadgeCount,
-                    onSelectDestination = onSelectDestination,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                )
-            }
-        }
-    } else {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        .fillMaxWidth(),
                 ) {
-                    MrdsTopDestination.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = currentDestination == destination,
-                            onClick = { onSelectDestination(destination) },
-                            icon = {
-                                DestinationIcon(
-                                    destination = destination,
-                                    badgeCount = if (destination == MrdsTopDestination.DOWNLOAD) downloadBadgeCount else 0,
-                                )
-                            },
-                            label = { Text(destination.label) },
+                    content(overlayPadding)
+                    if (showFloatingBar) {
+                        FloatingPillNavigationBar(
+                            currentDestination = currentDestination,
+                            downloadBadgeCount = downloadBadgeCount,
+                            onSelectDestination = onSelectDestination,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
                         )
                     }
                 }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                content = { content(innerPadding) },
-            )
+                if (showBottomBar) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        MrdsTopDestination.entries.forEach { destination ->
+                            NavigationBarItem(
+                                selected = currentDestination == destination,
+                                onClick = { onSelectDestination(destination) },
+                                icon = {
+                                    DestinationIcon(
+                                        destination = destination,
+                                        badgeCount = if (destination == MrdsTopDestination.DOWNLOAD) downloadBadgeCount else 0,
+                                    )
+                                },
+                                label = { Text(destination.label) },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

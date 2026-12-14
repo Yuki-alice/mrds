@@ -1,5 +1,6 @@
 package com.app.mrds.feature.detail.presentation
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -7,10 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.model.TopicKind
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
-import com.app.mrds.feature.feed.navigation.TopicKind
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -37,6 +38,7 @@ internal fun DetailRoute(
 
     CollectAppErrors(errors = viewModel.errors, snackbarHostState = snackbarHostState)
 
+    val listState = rememberLazyListState()
     CollectEffect(viewModel.effect) { effect ->
         when (effect) {
             DetailUiEffect.Back -> {
@@ -47,11 +49,17 @@ internal fun DetailRoute(
             is DetailUiEffect.OpenCategoryList -> onOpenTopic(TopicKind.CATEGORY, effect.slug, effect.name)
             is DetailUiEffect.OpenAuthorList -> onOpenTopic(TopicKind.AUTHOR, effect.authorId, effect.name)
             is DetailUiEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
-            is DetailUiEffect.ScrollToBlock -> Unit
+            is DetailUiEffect.ScrollToBlock -> {
+                val index = viewModel.state.value.detail?.blocks?.indexOfFirst { it.blockId == effect.blockId } ?: -1
+                if (index >= 0 && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                    listState.scrollToItem(index + 1)
+                }
+            }
         }
     }
 
     DetailScreen(
+        listState = listState,
         state = state,
         windowLayout = windowLayout,
         imageLoader = imageLoader,

@@ -16,7 +16,9 @@ internal data class PostDetailRoute(
     val initialTitle: String = "",
     val initialCoverUrl: String? = null,
     val openComments: Boolean = false,
-) : DetailNavKey
+) : DetailNavKey {
+    override fun toString(): String = "PostDetailRoute(postId=$postId)"
+}
 
 internal val DetailNavSerializers = SerializersModule {
     polymorphic(NavKey::class) {

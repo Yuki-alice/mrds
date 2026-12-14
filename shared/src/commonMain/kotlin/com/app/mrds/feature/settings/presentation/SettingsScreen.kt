@@ -1,5 +1,6 @@
 package com.app.mrds.feature.settings.presentation
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +52,9 @@ import com.app.mrds.core.model.VideoResumeMode
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
+import com.app.mrds.core.ui.component.formatBytes
 import com.app.mrds.core.ui.icon.MrdsIcons
 import com.app.mrds.core.ui.theme.MrdsThemeExtras
-import com.app.mrds.feature.download.presentation.formatBytes
 import com.app.mrds.feature.settings.navigation.SettingsSection
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -96,6 +97,8 @@ internal fun SettingsScreen(
     onAction: (SettingsUiAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val sectionScroll = rememberScrollState()
+    val detailScroll = SettingsSection.entries.associateWith { rememberScrollState() }
     val topBarTitle = if (!supportsTwoPane && state.showingDetailOnCompact) {
         state.selectedSection.label
     } else {
@@ -132,6 +135,7 @@ internal fun SettingsScreen(
                     .padding(innerPadding),
             ) {
                 SettingsSectionList(
+                    scrollState = sectionScroll,
                     selected = state.selectedSection,
                     highlightSelection = true,
                     onSelect = { onAction(SettingsUiAction.SelectSection(it, openDetailOnCompact = true)) },
@@ -152,6 +156,7 @@ internal fun SettingsScreen(
                         .fillMaxHeight(),
                 ) {
                     SettingsSectionDetail(
+                        scrollState = detailScroll.getValue(state.selectedSection),
                         section = state.selectedSection,
                         state = state,
                         onAction = onAction,
@@ -160,6 +165,7 @@ internal fun SettingsScreen(
             }
         } else if (state.showingDetailOnCompact) {
             SettingsSectionDetail(
+                scrollState = detailScroll.getValue(state.selectedSection),
                 section = state.selectedSection,
                 state = state,
                 onAction = onAction,
@@ -169,6 +175,7 @@ internal fun SettingsScreen(
             )
         } else {
             SettingsSectionList(
+                scrollState = sectionScroll,
                 selected = state.selectedSection,
                 highlightSelection = false,
                 onSelect = { onAction(SettingsUiAction.SelectSection(it, openDetailOnCompact = true)) },
@@ -183,13 +190,14 @@ internal fun SettingsScreen(
 
 @Composable
 private fun SettingsSectionList(
+    scrollState: ScrollState,
     selected: SettingsSection,
     highlightSelection: Boolean,
     onSelect: (SettingsSection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
+        modifier = modifier.verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         SettingsSection.entries.forEach { section ->
@@ -225,6 +233,7 @@ private fun SettingsSectionList(
 
 @Composable
 private fun SettingsSectionDetail(
+    scrollState: ScrollState,
     section: SettingsSection,
     state: SettingsUiState,
     onAction: (SettingsUiAction) -> Unit,
@@ -234,7 +243,7 @@ private fun SettingsSectionDetail(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -364,6 +373,15 @@ private fun SettingsSectionDetail(
                         text = "连接状态：$transportLabel",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    with(state.metrics) {
+                        Text(
+                            text = "请求 $requests · 缓存 $hits（过期 $staleHits）· 合并 $joined",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        discoveryMs?.let { Text("上次选线用时 $it ms", style = MaterialTheme.typography.bodySmall) }
+                        lastPageMs?.let { Text("最近页面 $it ms · 换线重试 $retries 次", style = MaterialTheme.typography.bodySmall) }
+                        lastFailure?.let { Text("最近错误 ${it.networkErrorLabel()}", style = MaterialTheme.typography.bodySmall) }
+                    }
                     if (state.routes.isEmpty()) {
                         Text(
                             text = "暂无线路记录，点击下方刷新检测",
@@ -379,7 +397,11 @@ private fun SettingsSectionDetail(
                                 Text(route.hostLabel, style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     text = buildString {
-                                        append(if (route.healthy) "可用" else "异常")
+                                        append(when {
+                                            route.active -> "当前"
+                                            route.healthy -> "可用"
+                                            else -> route.error?.networkErrorLabel() ?: "未测速"
+                                        })
                                         route.latencyMs?.let { append(" · ${it}ms") }
                                     },
                                     style = MaterialTheme.typography.bodySmall,
@@ -551,4 +573,14 @@ private fun <T> ChipOptionRow(
             }
         }
     }
+}
+
+private fun String.networkErrorLabel(): String = when (this) {
+    "NETWORK_UNAVAILABLE" -> "连接失败"
+    "TIMEOUT" -> "请求超时"
+    "INVALID_CONTENT" -> "内容校验失败"
+    "SERVER_UNAVAILABLE" -> "站点不可用"
+    "NOT_FOUND" -> "页面已失效"
+    "UNKNOWN" -> "未知错误"
+    else -> this
 }

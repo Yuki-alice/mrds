@@ -43,7 +43,12 @@ internal class SettingsViewModel(
             }
         }
         refreshStorageMetrics()
-        loadRouteHealth()
+        viewModelScope.launch {
+            networkDiagnosticsRepository.getMetricsStream().collect { metrics ->
+                val routes = networkDiagnosticsRepository.getRouteHealth()
+                updateState { copy(metrics = metrics, routes = routes) }
+            }
+        }
     }
 
     override fun onAction(action: SettingsUiAction) {
@@ -64,13 +69,6 @@ internal class SettingsViewModel(
             SettingsUiAction.RefreshRoutes -> refreshRoutes()
             SettingsUiAction.ClearImageCache -> clearImageCache()
             SettingsUiAction.ReconcileArchives -> reconcileArchives()
-        }
-    }
-
-    private fun loadRouteHealth() {
-        launchGuarded(onError = ::emitError) {
-            val health = networkDiagnosticsRepository.getRouteHealth()
-            updateState { copy(routes = health) }
         }
     }
 

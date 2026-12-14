@@ -57,6 +57,26 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun reconnectOnlyRecoversAnEmptyFailedFeed() = runTest {
+        val repo = FakeFeedContentRepository().apply { failHome = true }
+        val network = FakeNetworkDiagnosticsRepository()
+        network.status.value = NetworkStatus(false, NetworkTransport.OFFLINE, 2)
+        val vm = FeedViewModel(repo, FakePreferencesRepository(), network, FakeFeedDownloadRepository())
+        advanceUntilIdle()
+        assertTrue(vm.state.value.blockingErrorMessage != null)
+        repo.failHome = false
+        network.status.value = NetworkStatus(true, NetworkTransport.WIFI, 3)
+        advanceUntilIdle()
+        assertEquals(2, repo.homeLoads)
+        assertEquals(2, vm.state.value.items.size)
+        network.status.value = NetworkStatus(false, NetworkTransport.OFFLINE, 4)
+        advanceUntilIdle()
+        network.status.value = NetworkStatus(true, NetworkTransport.CELLULAR, 5)
+        advanceUntilIdle()
+        assertEquals(2, repo.homeLoads)
+    }
+
+    @Test
     fun loadsHomeFeedSwitchesCategoryPaginatesAndTogglesCardMode() = runTest {
         val contentRepo = FakeFeedContentRepository()
         val prefsRepo = FakePreferencesRepository()
@@ -77,6 +97,11 @@ class FeedViewModelTest {
         assertEquals(listOf("101", "102"), initial.items.map { it.id })
         assertTrue(initial.hasNextPage)
 
+        vm.onAction(FeedUiAction.Refresh)
+        vm.onAction(FeedUiAction.Refresh)
+        advanceUntilIdle()
+        assertEquals(1, contentRepo.refreshes)
+
         // Pagination
         vm.onAction(FeedUiAction.LoadNextPage)
         advanceUntilIdle()
@@ -89,6 +114,12 @@ class FeedViewModelTest {
         assertEquals("cat-a", vm.state.value.selectedCategorySlug)
         assertEquals(listOf("201"), vm.state.value.items.map { it.id })
 
+        val loads = contentRepo.homeLoads
+        vm.onAction(FeedUiAction.SelectCategory(null))
+        assertEquals(listOf("101", "102", "103"), vm.state.value.items.map { it.id })
+        advanceUntilIdle()
+        assertEquals(loads, contentRepo.homeLoads)
+
         // Card mode toggle persists
         vm.onAction(FeedUiAction.ToggleCardMode)
         advanceUntilIdle()
@@ -97,38 +128,46 @@ class FeedViewModelTest {
     }
 }
 
-private class FakeFeedContentRepository : ContentRepository {
+internal class FakeFeedContentRepository : ContentRepository {
+    var failHome = false
+    var homeLoads = 0
+    var refreshes = 0
     override suspend fun getCategories(): List<Category> = listOf(
         Category("cat-a", "频道A"),
         Category("cat-b", "频道B"),
     )
 
-    override suspend fun getHomePage(page: Int): PostPage = when (page) {
-        1 -> PostPage(
-            items = listOf(samplePost("101", "第一篇"), samplePost("102", "第二篇")),
-            pagination = Pagination(current = 1, total = 2, nextUrl = "/page/2/"),
-        )
-        else -> PostPage(
-            items = listOf(samplePost("103", "第三篇")),
-            pagination = Pagination(current = 2, total = 2, nextUrl = null),
-        )
+    override suspend fun getHomePage(page: Int, forceRefresh: Boolean): PostPage {
+        homeLoads++
+        if (failHome) error("offline")
+        if (forceRefresh) refreshes++
+        return when (page) {
+            1 -> PostPage(
+                items = listOf(samplePost("101", "第一篇"), samplePost("102", "第二篇")),
+                pagination = Pagination(current = 1, total = 2, nextUrl = "/page/2/"),
+            )
+            else -> PostPage(
+                items = listOf(samplePost("103", "第三篇")),
+                pagination = Pagination(current = 2, total = 2, nextUrl = null),
+            )
+        }
     }
 
-    override suspend fun getCategoryPage(slug: String, page: Int): PostPage = PostPage(
+    override suspend fun getCategoryPage(slug: String, page: Int, forceRefresh: Boolean): PostPage = PostPage(
         items = listOf(samplePost("201", "分类篇")),
         pagination = Pagination(current = 1, total = 1, nextUrl = null),
     )
 
-    override suspend fun searchPosts(query: String, page: Int): PostPage = error("Unused")
-    override suspend fun getTagPage(slug: String, page: Int): PostPage = error("Unused")
-    override suspend fun getAuthorPage(authorId: String, page: Int): PostPage = error("Unused")
-    override suspend fun getArchiveIndexPage(page: Int): ArchiveIndexPage = error("Unused")
-    override suspend fun getPostDetail(postId: String): PostDetail = error("Unused")
-    override suspend fun getPostComments(postId: String): CommentList = error("Unused")
+    override suspend fun searchPosts(query: String, page: Int, forceRefresh: Boolean): PostPage = error("Unused")
+    override suspend fun getTagPage(slug: String, page: Int, forceRefresh: Boolean): PostPage = error("Unused")
+    override suspend fun getAuthorPage(authorId: String, page: Int, forceRefresh: Boolean): PostPage = error("Unused")
+    override suspend fun getArchiveIndexPage(page: Int, forceRefresh: Boolean): ArchiveIndexPage = error("Unused")
+    override suspend fun getPostDetail(postId: String, forceRefresh: Boolean): PostDetail = error("Unused")
+    override suspend fun getPostComments(postId: String, forceRefresh: Boolean): CommentList = error("Unused")
     override fun getIndexedPostStream(postId: String): Flow<PostSummary?> = flowOf(null)
 }
 
-private class FakePreferencesRepository : PreferencesRepository {
+internal class FakePreferencesRepository : PreferencesRepository {
     private val flow = MutableStateFlow(AppPreferences())
     override fun getPreferencesStream(): Flow<AppPreferences> = flow
     override suspend fun getPreferences(): AppPreferences = flow.value
@@ -140,14 +179,15 @@ private class FakePreferencesRepository : PreferencesRepository {
     override suspend fun clearRecentSearches() = Unit
 }
 
-private class FakeNetworkDiagnosticsRepository : NetworkDiagnosticsRepository {
-    override fun getNetworkStatusStream(): Flow<NetworkStatus> =
-        flowOf(NetworkStatus(connected = true, transport = NetworkTransport.WIFI, generation = 1L))
+internal class FakeNetworkDiagnosticsRepository : NetworkDiagnosticsRepository {
+    val status = MutableStateFlow(NetworkStatus(connected = true, transport = NetworkTransport.WIFI, generation = 1L))
+    override fun getNetworkStatusStream(): Flow<NetworkStatus> = status
+    override fun getMetricsStream() = flowOf(com.app.mrds.core.model.NetworkMetrics())
     override suspend fun getRouteHealth(): List<RouteHealth> = emptyList()
     override suspend fun refreshRoutes(): List<RouteHealth> = emptyList()
 }
 
-private class FakeFeedDownloadRepository : DownloadRepository {
+internal class FakeFeedDownloadRepository : DownloadRepository {
     override fun getTasksStream(): Flow<List<DownloadTask>> = flowOf(emptyList())
     override fun getPostTasksStream(postId: String): Flow<List<DownloadTask>> = flowOf(emptyList())
     override fun getArchivesStream(): Flow<List<OfflineArchive>> = flowOf(emptyList())

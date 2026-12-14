@@ -3,6 +3,7 @@ package com.app.mrds.feature.search.presentation
 import androidx.lifecycle.viewModelScope
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.PreferencesRepository
+import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
 import kotlinx.coroutines.CancellationException
@@ -17,6 +18,7 @@ internal class SearchViewModel(
     SearchUiState(query = initialQuery),
 ) {
     private var activeSearchJob: Job? = null
+    private var submittedQuery = ""
 
     init {
         viewModelScope.launch {
@@ -62,6 +64,11 @@ internal class SearchViewModel(
                 updateState { copy(selectedCategorySlug = action.slug) }
                 if (currentState.query.isNotBlank() || action.slug != null) {
                     executeSearch(currentState.query, selectedSlug = action.slug)
+                } else {
+                    activeSearchJob?.cancel()
+                    updateState {
+                        copy(isLoading = false, isLoadingMore = false, hasSearched = false, hasNextPage = false, results = emptyList())
+                    }
                 }
             }
             SearchUiAction.LoadNextPage -> loadNextPage()
@@ -80,11 +87,14 @@ internal class SearchViewModel(
         val trimmed = query.trim()
         if (trimmed.isBlank() && selectedSlug.isNullOrBlank()) return
         activeSearchJob?.cancel()
+        submittedQuery = trimmed
         activeSearchJob = launchGuarded(
             onStart = {
                 updateState {
                     copy(
                         isLoading = true,
+                        isLoadingMore = false,
+                        hasNextPage = false,
                         hasSearched = true,
                         errorMessage = null,
                     )
@@ -107,18 +117,7 @@ internal class SearchViewModel(
             } else {
                 contentRepository.getCategoryPage(requireNotNull(selectedSlug), page = 1)
             }
-            val filtered = if (!selectedSlug.isNullOrBlank() && trimmed.isNotBlank()) {
-                val categoryName = currentState.categories.firstOrNull { it.slug == selectedSlug }?.name
-                if (categoryName != null) {
-                    page.items.filter { post ->
-                        post.categories.any { it.equals(categoryName, ignoreCase = true) || it.equals(selectedSlug, ignoreCase = true) }
-                    }
-                } else {
-                    page.items
-                }
-            } else {
-                page.items
-            }
+            val filtered = filterResults(page.items, trimmed, selectedSlug)
             updateState {
                 copy(
                     results = filtered,
@@ -131,15 +130,23 @@ internal class SearchViewModel(
         }
     }
 
+    private fun filterResults(items: List<PostSummary>, query: String, slug: String?): List<PostSummary> {
+        if (slug.isNullOrBlank() || query.isBlank()) return items
+        val name = currentState.categories.firstOrNull { it.slug == slug }?.name ?: return items
+        return items.filter { post ->
+            post.categories.any { it.equals(name, ignoreCase = true) || it.equals(slug, ignoreCase = true) }
+        }
+    }
+
     private fun loadNextPage() {
         val snapshot = currentState
         if (snapshot.isLoading || snapshot.isLoadingMore || !snapshot.hasNextPage) return
         val nextPage = snapshot.currentPage + 1
-        val trimmed = snapshot.query.trim()
+        val trimmed = submittedQuery
         val selectedSlug = snapshot.selectedCategorySlug
         if (trimmed.isBlank() && selectedSlug.isNullOrBlank()) return
 
-        launchGuarded(
+        activeSearchJob = launchGuarded(
             onStart = { updateState { copy(isLoadingMore = true) } },
             onError = { error ->
                 updateState { copy(isLoadingMore = false) }
@@ -154,7 +161,7 @@ internal class SearchViewModel(
             updateState {
                 val existing = results.asSequence().map { it.id }.toHashSet()
                 copy(
-                    results = results + page.items.filter { it.id !in existing },
+                    results = results + filterResults(page.items, trimmed, selectedSlug).filter { it.id !in existing },
                     currentPage = page.pagination.current ?: nextPage,
                     hasNextPage = page.pagination.nextUrl != null,
                     isLoadingMore = false,

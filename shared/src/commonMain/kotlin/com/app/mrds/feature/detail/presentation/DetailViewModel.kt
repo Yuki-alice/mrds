@@ -6,6 +6,7 @@ import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.AnchorRestoreMode
+import com.app.mrds.core.model.ArchiveIntegrity
 import com.app.mrds.core.model.PlaybackCheckpoint
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostDetail
@@ -17,6 +18,8 @@ import com.app.mrds.core.model.VideoResumeMode
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
@@ -38,6 +41,7 @@ internal class DetailViewModel(
         commentsOpen = openCommentsInitially,
     ),
 ) {
+    private var detailJob: Job? = null
     private var autoAnchorApplied = false
 
     init {
@@ -91,7 +95,7 @@ internal class DetailViewModel(
 
     override fun onAction(action: DetailUiAction) {
         when (action) {
-            DetailUiAction.Reload -> loadDetail()
+            DetailUiAction.Reload -> loadDetail(force = true)
             DetailUiAction.NavigateBack -> sendEffect(DetailUiEffect.Back)
             DetailUiAction.ToggleFavorite -> toggleFavorite()
             DetailUiAction.ToggleWatchLater -> toggleWatchLater()
@@ -178,34 +182,39 @@ internal class DetailViewModel(
         }
     }
 
-    private fun loadDetail() {
+    private fun loadDetail(force: Boolean = false) {
+        if (detailJob?.isActive == true) return
         val id = currentState.postId
-        launchGuarded(
+        detailJob = launchGuarded(
             onStart = {
                 updateState { copy(isLoading = detail == null, blockingErrorMessage = null) }
             },
             onError = { error ->
-                viewModelScope.launch {
-                    val offline = runCatching { downloadRepository.loadOfflinePost(id) }.getOrNull()
-                    if (offline != null) {
-                        applyLoadedDetail(offline.post, offline.assets)
-                    } else {
-                        updateState {
-                            copy(
-                                isLoading = false,
-                                blockingErrorMessage = error.toUserMessage(),
-                            )
-                        }
-                    }
+                updateState {
+                    copy(isLoading = false, blockingErrorMessage = if (detail == null) error.toUserMessage() else null)
                 }
+                if (currentState.detail != null) emitError(error)
             },
         ) {
-            val offline = runCatching { downloadRepository.loadOfflinePost(id) }.getOrNull()
+            val offline = try {
+                downloadRepository.loadOfflinePost(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            // A partial manifest can contain expired media links. Prefer the live post in that case.
             val detail = try {
-                contentRepository.getPostDetail(id)
+                val archive = if (offline != null && !force) downloadRepository.getArchiveStream(id).firstOrNull() else null
+                if (offline != null && archive?.isFullPost == true && archive.integrity == ArchiveIntegrity.COMPLETE) {
+                    offline.post
+                } else {
+                    contentRepository.getPostDetail(id, force)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (force) throw e
                 offline?.post ?: throw e
             }
             applyLoadedDetail(detail, offline?.assets.orEmpty())
@@ -232,12 +241,13 @@ internal class DetailViewModel(
             autoAnchorApplied = true
             sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId))
         }
-        runCatching {
+        runGuarded(onError = ::emitError) {
             libraryRepository.recordHistory(detail.toPostSummary(currentState.initialCoverUrl))
         }
     }
 
     private fun loadComments() {
+        if (currentState.isCommentsLoading) return
         val id = currentState.postId
         launchGuarded(
             onStart = { updateState { copy(isCommentsLoading = true) } },

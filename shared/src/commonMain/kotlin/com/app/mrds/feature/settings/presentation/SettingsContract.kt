@@ -1,6 +1,7 @@
 package com.app.mrds.feature.settings.presentation
 
 import com.app.mrds.core.model.AppPreferences
+import com.app.mrds.core.model.NetworkMetrics
 import com.app.mrds.core.model.NetworkStatus
 import com.app.mrds.core.model.NetworkTransport
 import com.app.mrds.core.model.RouteHealth
@@ -18,6 +19,7 @@ internal data class SettingsUiState(
         transport = NetworkTransport.OTHER,
         generation = 0L,
     ),
+    val metrics: NetworkMetrics = NetworkMetrics(),
     val routes: List<RouteHealth> = emptyList(),
     val isRefreshingRoutes: Boolean = false,
     val archiveBytes: Long = 0L,

@@ -10,14 +10,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -25,13 +23,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +79,7 @@ internal fun FeedScreen(
     onAction: (FeedUiAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scrollStates = rememberSaveableStateHolder()
     var searchRowExpanded by rememberSaveable { mutableStateOf(true) }
     var showAllCategoriesSheet by remember { mutableStateOf(false) }
 
@@ -172,21 +170,8 @@ internal fun FeedScreen(
                             },
                         )
                     }
-                    layout.columns <= 1 -> {
-                        SingleColumnFeedList(
-                            items = state.items,
-                            cardMode = state.cardMode,
-                            horizontalPaddingDp = layout.horizontalPaddingDp,
-                            hasNextPage = state.hasNextPage,
-                            isLoadingMore = state.isLoadingMore,
-                            imageLoader = imageLoader,
-                            onPostClick = { onAction(FeedUiAction.OpenPost(it)) },
-                            onLoadNextPage = { onAction(FeedUiAction.LoadNextPage) },
-                            onReachTop = { searchRowExpanded = true },
-                        )
-                    }
-                    else -> {
-                        MultiColumnFeedGrid(
+                    else -> scrollStates.SaveableStateProvider("category:" + state.selectedCategorySlug.orEmpty()) {
+                        FeedGrid(
                             columns = layout.columns,
                             items = state.items,
                             cardMode = state.cardMode,
@@ -400,81 +385,7 @@ private fun OfflineQuickBanner(
 }
 
 @Composable
-private fun SingleColumnFeedList(
-    items: List<PostSummary>,
-    cardMode: FeedCardMode,
-    horizontalPaddingDp: Int,
-    hasNextPage: Boolean,
-    isLoadingMore: Boolean,
-    imageLoader: ArticleImageLoader,
-    onPostClick: (PostSummary) -> Unit,
-    onLoadNextPage: () -> Unit,
-    onReachTop: () -> Unit,
-) {
-    val listState = rememberLazyListState()
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val total = listState.layoutInfo.totalItemsCount
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            total > 0 && lastVisible >= total - 4
-        }
-    }
-    val atTop by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }
-    }
-    LaunchedEffect(atTop) {
-        if (atTop) onReachTop()
-    }
-    LaunchedEffect(shouldLoadMore, hasNextPage, isLoadingMore) {
-        if (shouldLoadMore && hasNextPage && !isLoadingMore) {
-            onLoadNextPage()
-        }
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            horizontal = if (cardMode == FeedCardMode.LARGE) 16.dp else horizontalPaddingDp.dp,
-            vertical = if (cardMode == FeedCardMode.LARGE) 12.dp else 4.dp,
-        ),
-        verticalArrangement = if (cardMode == FeedCardMode.LARGE) Arrangement.spacedBy(12.dp) else Arrangement.Top,
-    ) {
-        itemsIndexed(
-            items = items,
-            key = { _, item -> item.id },
-            contentType = { _, _ -> cardMode },
-        ) { index, post ->
-            when (cardMode) {
-                FeedCardMode.COMPACT -> CompactPostRow(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    showDivider = index < items.lastIndex,
-                )
-                FeedCardMode.LARGE -> LargePostCard(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                )
-            }
-        }
-        if (isLoadingMore || hasNextPage) {
-            item(key = "__footer__") {
-                LoadMoreFooter(
-                    isLoadingMore = isLoadingMore,
-                    hasNextPage = hasNextPage,
-                    onLoadMore = onLoadNextPage,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MultiColumnFeedGrid(
+private fun FeedGrid(
     columns: Int,
     items: List<PostSummary>,
     cardMode: FeedCardMode,
@@ -491,7 +402,7 @@ private fun MultiColumnFeedGrid(
         derivedStateOf {
             val total = gridState.layoutInfo.totalItemsCount
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            total > 0 && lastVisible >= total - 4
+            gridState.isScrollInProgress && total > 0 && lastVisible >= total - 4
         }
     }
     val atTop by remember {
@@ -502,26 +413,38 @@ private fun MultiColumnFeedGrid(
     LaunchedEffect(atTop) {
         if (atTop) onReachTop()
     }
-    LaunchedEffect(shouldLoadMore, hasNextPage, isLoadingMore) {
+    LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore && hasNextPage && !isLoadingMore) {
             onLoadNextPage()
         }
     }
 
+    val single = columns == 1
+    val large = cardMode == FeedCardMode.LARGE
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = horizontalPaddingDp.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            horizontal = if (single && large) 16.dp else horizontalPaddingDp.dp,
+            vertical = if (single && !large) 4.dp else 12.dp,
+        ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (single && !large) 0.dp else 12.dp),
     ) {
         items(
             items = items,
             key = { it.id },
             contentType = { cardMode },
         ) { post ->
-            if (cardMode == FeedCardMode.COMPACT) {
+            if (single && !large) {
+                CompactPostRow(
+                    post = post,
+                    imageLoader = imageLoader,
+                    onClick = { onPostClick(post) },
+                    showDivider = post.id != items.last().id,
+                )
+            } else if (!large) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,

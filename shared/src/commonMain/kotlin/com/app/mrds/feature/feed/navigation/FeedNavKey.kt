@@ -13,13 +13,7 @@ internal sealed interface FeedNavKey : NavKey
 @SerialName("com.app.mrds.FeedRoute")
 internal data object FeedRoute : FeedNavKey
 
-@Serializable
-internal enum class TopicKind {
-    CATEGORY,
-    TAG,
-    AUTHOR,
-    ARCHIVE,
-}
+internal typealias TopicKind = com.app.mrds.core.model.TopicKind
 
 @Serializable
 @SerialName("com.app.mrds.TopicListRoute")

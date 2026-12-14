@@ -10,9 +10,9 @@ import com.app.mrds.core.model.PostPage
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 internal class FeedViewModel(
     private val contentRepository: ContentRepository,
@@ -21,6 +21,11 @@ internal class FeedViewModel(
     private val downloadRepository: DownloadRepository,
 ) : BaseViewModel<FeedUiAction, FeedUiState, FeedUiEffect>(FeedUiState()) {
 
+    private var loadJob: Job? = null
+    private val clock = TimeSource.Monotonic.markNow()
+    private var loadedAt = 0L
+    private class SavedFeed(val state: FeedUiState, val loadedAt: Long)
+    private val recentFeeds = linkedMapOf<String?, SavedFeed>()
     private var offlineFlag = false
 
     init {
@@ -31,8 +36,12 @@ internal class FeedViewModel(
         }
         viewModelScope.launch {
             networkDiagnosticsRepository.getNetworkStatusStream().collect { status ->
+                val recovered = offlineFlag && status.connected
                 offlineFlag = !status.connected
                 updateState { copy(isOffline = offlineFlag) }
+                if (recovered && currentState.items.isEmpty() && currentState.blockingErrorMessage != null) {
+                    loadFirst(currentState.selectedCategorySlug, force = false)
+                }
             }
         }
         viewModelScope.launch {
@@ -40,16 +49,18 @@ internal class FeedViewModel(
                 updateState { copy(archivedCount = archives.size) }
             }
         }
-        loadInitial()
+        loadFirst(null, force = false)
     }
 
     override fun isOfflineForErrors(): Boolean = offlineFlag
 
     override fun onAction(action: FeedUiAction) {
         when (action) {
-            FeedUiAction.Refresh -> refresh()
+            FeedUiAction.Refresh -> loadFirst(currentState.selectedCategorySlug, force = true)
             FeedUiAction.LoadNextPage -> loadNextPage()
-            is FeedUiAction.SelectCategory -> selectCategory(action.slug)
+            is FeedUiAction.SelectCategory -> if (action.slug != currentState.selectedCategorySlug) {
+                loadFirst(action.slug, force = false)
+            }
             FeedUiAction.ToggleCardMode -> toggleCardMode()
             FeedUiAction.ClickSearch -> sendEffect(FeedUiEffect.NavigateToSearch)
             is FeedUiAction.OpenPost -> sendEffect(
@@ -63,63 +74,45 @@ internal class FeedViewModel(
         }
     }
 
-    private fun loadInitial() {
-        launchGuarded(
-            onStart = {
-                updateState {
-                    copy(isInitialLoading = items.isEmpty(), blockingErrorMessage = null)
-                }
-            },
-            onError = { error ->
-                if (currentState.items.isEmpty()) {
-                    updateState {
-                        copy(
-                            isInitialLoading = false,
-                            blockingErrorMessage = error.toUserMessage(),
-                        )
-                    }
-                } else {
-                    updateState { copy(isInitialLoading = false) }
-                    emitError(error)
-                }
-            },
-        ) {
-            val slug = currentState.selectedCategorySlug
-            val (categories, page) = coroutineScope {
-                val catsDeferred = async {
-                    try {
-                        contentRepository.getCategories()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        currentState.categories
-                    }
-                }
-                val pageDeferred = async { fetchPage(slug, page = 1) }
-                catsDeferred.await() to pageDeferred.await()
-            }
+    private fun loadFirst(slug: String?, force: Boolean) {
+        if (force && currentState.isRefreshing) return
+        loadJob?.cancel()
+        val previous = currentState
+        if (previous.selectedCategorySlug != slug && previous.items.size in 1..200) {
+            recentFeeds[previous.selectedCategorySlug] = SavedFeed(previous, loadedAt)
+            if (recentFeeds.size > 6) recentFeeds.remove(recentFeeds.keys.first())
+        }
+        val saved = recentFeeds.remove(slug)
+        if (!force && saved != null && clock.elapsedNow().inWholeMilliseconds - saved.loadedAt < 60_000L) {
+            loadedAt = saved.loadedAt
             updateState {
                 copy(
-                    categories = categories.ifEmpty { this.categories },
-                    items = page.items,
-                    currentPage = page.pagination.current ?: 1,
-                    hasNextPage = page.pagination.nextUrl != null,
+                    selectedCategorySlug = slug,
+                    items = saved.state.items,
+                    currentPage = saved.state.currentPage,
+                    hasNextPage = saved.state.hasNextPage,
                     isInitialLoading = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
                     blockingErrorMessage = null,
                 )
             }
+            return
         }
-    }
-
-    private fun refresh() {
-        if (currentState.isRefreshing) return
-        val slug = currentState.selectedCategorySlug
-        launchGuarded(
-            onStart = {
-                updateState {
-                    copy(isRefreshing = true, blockingErrorMessage = null)
-                }
-            },
+        updateState {
+            val switching = selectedCategorySlug != slug
+            copy(
+                selectedCategorySlug = slug,
+                items = if (switching) emptyList() else items,
+                currentPage = if (switching) 1 else currentPage,
+                hasNextPage = !switching && hasNextPage,
+                isInitialLoading = switching || items.isEmpty(),
+                isRefreshing = force,
+                isLoadingMore = false,
+                blockingErrorMessage = null,
+            )
+        }
+        loadJob = launchGuarded(
             onError = { error ->
                 updateState {
                     copy(
@@ -131,15 +124,20 @@ internal class FeedViewModel(
                 if (currentState.items.isNotEmpty()) emitError(error)
             },
         ) {
-            val page = fetchPage(slug, page = 1)
-            val cats = if (currentState.categories.isEmpty()) {
-                runCatching { contentRepository.getCategories() }.getOrElse { emptyList() }
-            } else {
-                currentState.categories
-            }
+            val page = fetchPage(slug, page = 1, force = force)
+            val categories = if (slug == null || currentState.categories.isEmpty()) {
+                try {
+                    contentRepository.getCategories()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    currentState.categories
+                }
+            } else currentState.categories
+            loadedAt = clock.elapsedNow().inWholeMilliseconds
             updateState {
                 copy(
-                    categories = cats.ifEmpty { this.categories },
+                    categories = categories.ifEmpty { this.categories },
                     items = page.items,
                     currentPage = page.pagination.current ?: 1,
                     hasNextPage = page.pagination.nextUrl != null,
@@ -151,43 +149,6 @@ internal class FeedViewModel(
         }
     }
 
-    private fun selectCategory(slug: String?) {
-        if (slug == currentState.selectedCategorySlug && currentState.items.isNotEmpty()) return
-        updateState {
-            copy(
-                selectedCategorySlug = slug,
-                items = emptyList(),
-                currentPage = 1,
-                hasNextPage = false,
-                isInitialLoading = true,
-                blockingErrorMessage = null,
-            )
-        }
-        launchGuarded(
-            onError = { error ->
-                updateState {
-                    copy(
-                        isInitialLoading = false,
-                        blockingErrorMessage = error.toUserMessage(),
-                    )
-                }
-            },
-        ) {
-            val page = fetchPage(slug, page = 1)
-            if (currentState.selectedCategorySlug == slug) {
-                updateState {
-                    copy(
-                        items = page.items,
-                        currentPage = page.pagination.current ?: 1,
-                        hasNextPage = page.pagination.nextUrl != null,
-                        isInitialLoading = false,
-                        blockingErrorMessage = null,
-                    )
-                }
-            }
-        }
-    }
-
     private fun loadNextPage() {
         val snapshot = currentState
         if (snapshot.isInitialLoading || snapshot.isRefreshing || snapshot.isLoadingMore || !snapshot.hasNextPage) {
@@ -195,8 +156,8 @@ internal class FeedViewModel(
         }
         val nextPage = snapshot.currentPage + 1
         val slug = snapshot.selectedCategorySlug
-        launchGuarded(
-            onStart = { updateState { copy(isLoadingMore = true) } },
+        updateState { copy(isLoadingMore = true) }
+        loadJob = launchGuarded(
             onError = { error ->
                 updateState { copy(isLoadingMore = false) }
                 emitError(error)
@@ -231,11 +192,11 @@ internal class FeedViewModel(
         }
     }
 
-    private suspend fun fetchPage(slug: String?, page: Int): PostPage {
+    private suspend fun fetchPage(slug: String?, page: Int, force: Boolean = false): PostPage {
         return if (slug.isNullOrBlank()) {
-            contentRepository.getHomePage(page)
+            contentRepository.getHomePage(page, force)
         } else {
-            contentRepository.getCategoryPage(slug, page)
+            contentRepository.getCategoryPage(slug, page, force)
         }
     }
 }

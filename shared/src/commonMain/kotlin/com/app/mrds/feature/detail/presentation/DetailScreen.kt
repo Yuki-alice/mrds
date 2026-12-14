@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,6 +91,7 @@ import org.openani.mediamp.playUri
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun DetailScreen(
+    listState: LazyListState,
     state: DetailUiState,
     windowLayout: MrdsWindowLayout,
     imageLoader: ArticleImageLoader,
@@ -112,7 +115,7 @@ internal fun DetailScreen(
     }
 
     MaterialTheme(colorScheme = detailScheme) {
-        val listState = rememberLazyListState()
+        val commentState = rememberLazyListState()
         val scope = rememberCoroutineScope()
         val blocks = state.detail?.blocks.orEmpty()
 
@@ -313,6 +316,7 @@ internal fun DetailScreen(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .clip(RoundedCornerShape(12.dp))
+                                                            .heightIn(min = 120.dp)
                                                             .clickable { onAction(DetailUiAction.OpenImage(block.url)) },
                                                     )
                                                 }
@@ -343,6 +347,7 @@ internal fun DetailScreen(
                             color = MrdsThemeExtras.semantic.hairlineDivider,
                         )
                         CommentsPane(
+                            listState = commentState,
                             comments = state.comments,
                             isLoading = state.isCommentsLoading,
                             onClose = { onAction(DetailUiAction.CloseComments) },
@@ -358,6 +363,7 @@ internal fun DetailScreen(
         if (!windowLayout.supportsTwoPaneDetail && state.commentsOpen) {
             ModalBottomSheet(onDismissRequest = { onAction(DetailUiAction.CloseComments) }) {
                 CommentsPane(
+                    listState = commentState,
                     comments = state.comments,
                     isLoading = state.isCommentsLoading,
                     onClose = { onAction(DetailUiAction.CloseComments) },
@@ -646,6 +652,7 @@ private fun WideRightRailToolbar(
 
 @Composable
 private fun CommentsPane(
+    listState: LazyListState,
     comments: CommentList?,
     isLoading: Boolean,
     onClose: () -> Unit,
@@ -675,6 +682,7 @@ private fun CommentsPane(
                 icon = MrdsIcons.ChatBubble,
             )
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

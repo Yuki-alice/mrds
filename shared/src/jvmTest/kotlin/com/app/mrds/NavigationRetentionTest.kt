@@ -1,0 +1,242 @@
+package com.app.mrds
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.NavDisplay
+import com.app.mrds.core.ui.adaptive.MrdsAdaptiveNavShell
+import com.app.mrds.core.ui.adaptive.MrdsTopDestination
+import com.app.mrds.core.ui.adaptive.MrdsWidthBucket
+import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
+import com.app.mrds.feature.detail.navigation.PostDetailRoute
+import com.app.mrds.feature.download.navigation.DownloadRoute
+import com.app.mrds.feature.feed.FakeFeedContentRepository
+import com.app.mrds.feature.feed.FakeFeedDownloadRepository
+import com.app.mrds.feature.feed.FakeNetworkDiagnosticsRepository
+import com.app.mrds.feature.feed.FakePreferencesRepository
+import com.app.mrds.feature.feed.navigation.FeedRoute
+import com.app.mrds.feature.feed.presentation.FeedViewModel
+import com.app.mrds.feature.profile.navigation.ProfileRoute
+import com.app.mrds.navigation.FeedDetailStrategy
+import com.app.mrds.navigation.rememberTabEntries
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalComposeUiApi::class)
+class NavigationRetentionTest {
+    private class Page : ViewModel()
+
+    @Test
+    fun decoratedTabsAndSplitKeepStoresAndScroll(): Unit = runBlocking {
+        withContext(Dispatchers.Main) {
+            val owner = object : ViewModelStoreOwner {
+                override val viewModelStore = ViewModelStore()
+            }
+            var tab by mutableStateOf(MrdsTopDestination.FEED)
+            var wide by mutableStateOf(false)
+            val feed = mutableStateListOf<NavKey>(FeedRoute)
+            val stacks = mapOf(
+                MrdsTopDestination.FEED to feed,
+                MrdsTopDestination.DOWNLOAD to listOf(DownloadRoute),
+                MrdsTopDestination.PROFILE to listOf(ProfileRoute),
+            )
+            val repository = FakeFeedContentRepository()
+            val created = mutableListOf<NavKey>()
+            lateinit var grid: LazyGridState
+            val scene = ImageComposeScene(900, 480, coroutineContext = Dispatchers.Main) {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    val entries = stacks.mapValues { (destination, keys) ->
+                        rememberTabEntries(destination, keys) { key ->
+                            NavEntry(key) {
+                                if (key == FeedRoute) {
+                                    viewModel<FeedViewModel> {
+                                        created += key
+                                        FeedViewModel(
+                                            repository, FakePreferencesRepository(),
+                                            FakeNetworkDiagnosticsRepository(), FakeFeedDownloadRepository(),
+                                        )
+                                    }
+                                    grid = rememberLazyGridState()
+                                    LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 1), state = grid) {
+                                        items(100) { Box(Modifier.height(48.dp)) }
+                                    }
+                                } else {
+                                    viewModel<Page> {
+                                        created += key
+                                        Page()
+                                    }
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    }.getValue(tab)
+                    val split = wide && tab == MrdsTopDestination.FEED && feed.size == 2
+                    MrdsAdaptiveNavShell(
+                        layout = MrdsWindowLayout(if (wide) MrdsWidthBucket.EXPANDED else MrdsWidthBucket.COMPACT),
+                        currentDestination = tab,
+                        showPrimaryNavigation = entries.size == 1 || split,
+                        floatingNavBar = false,
+                        downloadBadgeCount = 0,
+                        onSelectDestination = { tab = it },
+                    ) {
+                        NavDisplay(
+                            entries = entries,
+                            sceneStrategies = if (split) listOf(FeedDetailStrategy(entries.last().contentKey)) else emptyList(),
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+            var nanos = System.nanoTime()
+            suspend fun render() {
+                repeat(5) {
+                    nanos += 300_000_000L
+                    scene.render(nanos).close()
+                    delay(10)
+                }
+            }
+            try {
+                render()
+                grid.scrollToItem(24, 11)
+                render()
+                tab = MrdsTopDestination.DOWNLOAD
+                render()
+                tab = MrdsTopDestination.PROFILE
+                render()
+                tab = MrdsTopDestination.FEED
+                render()
+                assertEquals(24, grid.firstVisibleItemIndex)
+                assertEquals(11, grid.firstVisibleItemScrollOffset)
+                val detail = PostDetailRoute("42")
+                feed.add(detail)
+                render()
+                wide = true
+                render()
+                assertEquals(24, grid.firstVisibleItemIndex)
+                tab = MrdsTopDestination.DOWNLOAD
+                render()
+                tab = MrdsTopDestination.FEED
+                render()
+                assertEquals(24, grid.firstVisibleItemIndex)
+                wide = false
+                render()
+                feed.removeAt(1)
+                render()
+                assertEquals(24, grid.firstVisibleItemIndex)
+                assertEquals(11, grid.firstVisibleItemScrollOffset)
+                assertEquals(1, repository.homeLoads)
+                assertEquals(listOf<NavKey>(FeedRoute, DownloadRoute, ProfileRoute, detail), created)
+            } finally {
+                scene.close()
+                owner.viewModelStore.clear()
+            }
+        }
+    }
+
+    @Test
+    fun adaptiveShellSwitchesChromeAcrossBreakpointsWithoutRemountingContent(): Unit = runBlocking {
+        withContext(Dispatchers.Main) {
+            val owner = object : ViewModelStoreOwner {
+                override val viewModelStore = ViewModelStore()
+            }
+            var bucket by mutableStateOf(MrdsWidthBucket.COMPACT)
+            var showPrimaryNavigation by mutableStateOf(true)
+            var floatingNavBar by mutableStateOf(false)
+            val repository = FakeFeedContentRepository()
+            var feedViewModelCount = 0
+            lateinit var grid: LazyGridState
+            val scene = ImageComposeScene(900, 480, coroutineContext = Dispatchers.Main) {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    val entries = rememberTabEntries(
+                        MrdsTopDestination.FEED,
+                        listOf<NavKey>(FeedRoute),
+                    ) { key ->
+                        NavEntry(key) {
+                            viewModel<FeedViewModel> {
+                                feedViewModelCount++
+                                FeedViewModel(
+                                    repository, FakePreferencesRepository(),
+                                    FakeNetworkDiagnosticsRepository(), FakeFeedDownloadRepository(),
+                                )
+                            }
+                            grid = rememberLazyGridState()
+                            LazyVerticalGrid(GridCells.Fixed(if (bucket == MrdsWidthBucket.COMPACT) 1 else 2), state = grid) {
+                                items(100) { Box(Modifier.height(48.dp)) }
+                            }
+                        }
+                    }
+                    MrdsAdaptiveNavShell(
+                        layout = MrdsWindowLayout(bucket),
+                        currentDestination = MrdsTopDestination.FEED,
+                        showPrimaryNavigation = showPrimaryNavigation,
+                        floatingNavBar = floatingNavBar,
+                        downloadBadgeCount = 0,
+                        onSelectDestination = {},
+                    ) {
+                        NavDisplay(entries = entries, onBack = {})
+                    }
+                }
+            }
+            var nanos = System.nanoTime()
+            suspend fun render() {
+                repeat(4) {
+                    nanos += 300_000_000L
+                    scene.render(nanos).close()
+                    delay(10)
+                }
+            }
+            try {
+                render()
+                grid.scrollToItem(18, 9)
+                render()
+                // Mimics Desktop startup resize COMPACT (0dp) -> MEDIUM / EXPANDED (800dp+)
+                bucket = MrdsWidthBucket.MEDIUM
+                render()
+                bucket = MrdsWidthBucket.EXPANDED
+                render()
+                // Switch back to COMPACT and toggle floating pill bar & hidden primary nav
+                bucket = MrdsWidthBucket.COMPACT
+                render()
+                floatingNavBar = true
+                render()
+                showPrimaryNavigation = false
+                render()
+                showPrimaryNavigation = true
+                floatingNavBar = false
+                render()
+
+                assertEquals(18, grid.firstVisibleItemIndex)
+                assertEquals(9, grid.firstVisibleItemScrollOffset)
+                assertEquals(1, feedViewModelCount)
+                assertEquals(1, repository.homeLoads)
+            } finally {
+                scene.close()
+                owner.viewModelStore.clear()
+            }
+        }
+    }
+}
