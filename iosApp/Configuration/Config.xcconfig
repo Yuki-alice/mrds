@@ -1,0 +1,10 @@
+TEAM_ID=
+
+PRODUCT_NAME=Mrds
+PRODUCT_BUNDLE_IDENTIFIER=com.app.mrds.Mrds$(TEAM_ID)
+
+FRAMEWORK_SEARCH_PATHS = $(inherited) "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+OTHER_LDFLAGS = $(inherited) -framework Shared
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0
