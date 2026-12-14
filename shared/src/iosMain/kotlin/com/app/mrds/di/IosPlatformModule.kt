@@ -2,8 +2,8 @@ package com.app.mrds.di
 
 import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.MediaDownloadEngine
-import com.app.mrds.core.network.InMemoryOriginCache
 import com.app.mrds.core.network.IosNetworkMonitor
+import com.app.mrds.core.network.IosOriginCache
 import com.app.mrds.core.network.NetworkMonitor
 import com.app.mrds.core.network.OriginCache
 import com.app.mrds.data.download.IosArchiveFileSystem
@@ -13,7 +13,7 @@ import org.koin.dsl.module
 import org.koin.dsl.onClose
 
 internal fun iosPlatformModule(appSupportPath: String): Module = module {
-    single<OriginCache> { InMemoryOriginCache() }
+    single<OriginCache> { IosOriginCache() }
     single<NetworkMonitor> {
         IosNetworkMonitor().apply { start() }
     } onClose { it?.close() }

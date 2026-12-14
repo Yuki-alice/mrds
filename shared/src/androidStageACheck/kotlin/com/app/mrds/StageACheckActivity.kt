@@ -222,7 +222,7 @@ class StageACheckActivity : ComponentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "failure discover: ${e.javaClass.simpleName}:${e.message}")
+                    Log.e(TAG, "failure discover: ${e.javaClass.simpleName}")
                 }
             }
         }
@@ -248,7 +248,7 @@ class StageACheckActivity : ComponentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "failure stale_recover: ${e.javaClass.simpleName}:${e.message}")
+                    Log.e(TAG, "failure stale_recover: ${e.javaClass.simpleName}")
                 }
             }
         }
@@ -324,14 +324,14 @@ class StageACheckActivity : ComponentActivity() {
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Log.e(TAG, "failure filekit_img: ${e.javaClass.simpleName}:${e.message}")
+                            Log.e(TAG, "failure filekit_img: ${e.javaClass.simpleName}")
                         }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "failure tall_image: ${e.javaClass.simpleName}:${e.message}")
+                Log.e(TAG, "failure tall_image: ${e.javaClass.simpleName}")
             }
         }
     }
@@ -467,7 +467,7 @@ class StageACheckActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "failure mp4_edge: ${e.javaClass.simpleName}:${e.message}")
+                Log.e(TAG, "failure mp4_edge: ${e.javaClass.simpleName}")
             } finally {
                 server.close()
                 serverJob.cancel()

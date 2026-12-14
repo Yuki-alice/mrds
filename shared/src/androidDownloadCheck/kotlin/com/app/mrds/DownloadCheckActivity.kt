@@ -49,6 +49,7 @@ import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
 import com.app.mrds.core.ui.theme.MrdsTheme
+import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,6 @@ import org.openani.mediamp.compose.MediampPlayerSurface
 import org.openani.mediamp.exoplayer.ExoPlayerMediampPlayer
 import java.io.File
 import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 private const val TAG = "MrdsDownload"
 private val ALLOWED_MEDIA_HOSTS = setOf("hls.ohjzmm.cn", "tx-vv.doudou520.online", "mts.hhjd.mobi")
@@ -232,7 +232,7 @@ class DownloadCheckActivity : ComponentActivity() {
                 throw e
             } catch (e: Exception) {
                 statusText = "失败: ${e.javaClass.simpleName}"
-                Log.e(TAG, "failure " + generateSequence<Throwable>(e) { it.cause }.joinToString { "${it.javaClass.simpleName}:${it.message}" })
+                Log.e(TAG, "failure " + generateSequence<Throwable>(e) { it.cause }.joinToString { "${it.javaClass.simpleName}" })
             }
         }
     }
@@ -312,7 +312,7 @@ class DownloadCheckActivity : ComponentActivity() {
                 statusText = "归档校验通过 (${manifest.segments.size} 分片)"
             }
         } catch (e: Exception) {
-            Log.e(TAG, "failure " + generateSequence<Throwable>(e) { it.cause }.joinToString { "${it.javaClass.simpleName}:${it.message}" })
+            Log.e(TAG, "failure " + generateSequence<Throwable>(e) { it.cause }.joinToString { "${it.javaClass.simpleName}" })
         }
     }
 

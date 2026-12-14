@@ -7,6 +7,7 @@ import com.app.mrds.core.media.MediaStore
 import com.app.mrds.core.network.PublicPages
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
+import javax.imageio.ImageIO
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toPath
 import java.awt.Color
@@ -15,7 +16,6 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -83,8 +83,8 @@ class MediaPipelineTest {
                          data-config='{"video":{"url":"/test.m3u8"}}'></div>
                 </div>
             """.trimIndent().toByteArray()
-            val post = PublicPages(listOf(node.origin.toString())).use { client ->
-                runBlocking { client.get("/archives/42/", { "ready" in it }, DetailParser::parse) }
+            val post = PublicPages(listOf(node.origin.toString()), allowTestLoopback = true).use { client ->
+                runBlocking { client.get("/archives/42/", { "ready" in it }, parse = DetailParser::parse) }
             }
             val store = MediaStore(setOf(node.origin))
             val image = post.blocks.filterIsInstance<ContentBlock.Image>().single()

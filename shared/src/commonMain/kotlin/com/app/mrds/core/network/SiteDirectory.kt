@@ -6,13 +6,24 @@ import com.app.mrds.core.parser.PageParsers
 import com.app.mrds.core.parser.PostDetail
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.RedirectResponseException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.prepareGet
 import io.ktor.http.HttpHeaders
-import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.TimeSource
 
 /** Anonymous, site-specific discovery. Cached hosts are hints, never destinations for credentials. */
@@ -29,37 +40,33 @@ internal class SiteDirectory(
     private val ownsClient = httpClient == null
     private val client = httpClient ?: createPublicHttpClient(timeoutMs = 10_000L)
     private val clock = TimeSource.Monotonic.markNow()
-    private val mutex = Mutex()
-    private var deadline = 0L
-    private var pool: PublicPages? = null
+    private fun now() = clock.elapsedNow().inWholeMilliseconds
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val meter = NetworkMeter()
+    private val discovery = Mutex()
+    private val probeSlots = Semaphore(3)
+    private val persistence = Mutex()
     private var lastGood: String? = null
-    private var lastNetworkGen: Long? = networkMonitor?.state?.value?.generation
+    private val current = MutableStateFlow<Routes?>(null)
 
-    var lines: List<PageParsers.Line> = emptyList()
-        private set
+    private class Routes(
+        val pages: PublicPages,
+        val lines: List<PageParsers.Line>,
+        val deadline: Long,
+    )
 
-    private suspend fun publicRoot(value: String): String? {
-        val url = try {
-            Url(value.trim())
-        } catch (_: Exception) {
-            return null
-        }
-        val path = url.encodedPath
-        val host = url.host.lowercase()
-        if (url.protocol != URLProtocol.HTTPS ||
-            (url.specifiedPort != 0 && url.specifiedPort != 443) ||
-            url.user != null || url.password != null ||
-            url.encodedQuery.isNotEmpty() || url.fragment.isNotEmpty() ||
-            path !in setOf("", "/") ||
-            !host.matches(HOST_REGEX)
-        ) return null
-        if (!hostValidator.isPublicHost(host)) return null
-        return "https://$host"
-    }
+    private class Ready(val routes: Routes, val home: PublicPages.Home? = null)
+
+    val lines: List<PageParsers.Line> get() = current.value?.lines.orEmpty()
+    private fun generation() = networkMonitor?.state?.value?.generation ?: 0L
+
+    private suspend fun publicRoot(value: String): String? =
+        httpsRoot(value)?.takeIf { hostValidator.isPublicHost(Url(it).host) }
 
     private suspend fun request(url: String): Pair<String?, String> {
         return try {
-            client.prepareGet(url).execute { response ->
+            meter.request()
+            client.prepareGet(url) { timeout { requestTimeoutMillis = 5_000L } }.execute { response ->
                 null to response.readLimitedUtf8(MAX_DIRECTORY_BYTES)
             }
         } catch (e: CancellationException) {
@@ -86,96 +93,162 @@ internal class SiteDirectory(
         return emptyList()
     }
 
-    private suspend fun discover(sources: List<String>): List<PageParsers.Line> {
-        val visited = mutableSetOf<String>()
-        suspend fun tryPortal(entry: String): List<PageParsers.Line> {
-            if (entry == permanentOrigin || !visited.add(entry)) return emptyList()
-            val portal = publicRoot(entry) ?: return emptyList()
-            return try {
-                resolveLines(portal)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
+    private suspend fun discover(sources: List<String>, excluded: Set<String>, all: Boolean): Ready? {
+        val visited = MutableStateFlow(emptySet<String>())
+        suspend fun portal(value: String): Ready? {
+            val root = httpsRoot(value) ?: return null
+            if (root == permanentOrigin) return null
+            while (true) {
+                val seen = visited.value
+                if (root in seen) return null
+                if (visited.compareAndSet(seen, seen + root)) break
+            }
+            val lines = resolveLines(publicRoot(root) ?: return null)
+                .filter { httpsRoot(it.origin)?.let { origin -> origin !in excluded } == true }
+            return prepare(lines.map { it.origin }, lines, all)
+        }
+        val published = sources.mapIndexed { index, source ->
+            suspend {
+                delay(index * 600L)
+                val page = requireNotNull(publicRoot(source)) + "/ybml.html"
+                val origins = PageParsers.publishedOrigins(request(page).second, page)
+                if (permanentOrigin !in origins) null else scope.firstSuccess(
+                    origins.take(3).mapIndexed { portalIndex, entry ->
+                        suspend {
+                            delay(portalIndex * 250L)
+                            portal(entry)
+                        }
+                    },
+                )
             }
         }
-        for (source in sources) {
-            if (source == permanentOrigin) {
-                // Last published portals also work when both the cached mirror and seed have expired.
-                for (entry in fallbackPortals) {
-                    tryPortal(entry).takeIf { it.isNotEmpty() }?.let { return it }
-                }
+        return scope.firstSuccess(published + fallbackPortals.take(2).mapIndexed { index, entry ->
+            suspend {
+                delay(500L + index * 350L)
+                portal(entry)
             }
-            val page = "$source/ybml.html"
-            val origins = try {
-                PageParsers.publishedOrigins(request(page).second, page)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                continue
-            }
-            if (permanentOrigin !in origins) continue
-            for (entry in origins.take(4)) {
-                val found = tryPortal(entry)
-                if (found.isNotEmpty()) return found
-            }
-        }
-        return emptyList()
+        })
+    }
+
+    private fun validHome(html: String): Boolean =
+        "post-card" in html && PageParsers.parseCategories(html).isNotEmpty() &&
+            ListParser.parse(html, permanentOrigin).items.isNotEmpty()
+
+    private suspend fun prepare(
+        origins: List<String>,
+        lines: List<PageParsers.Line> = emptyList(),
+        all: Boolean = false,
+    ): Ready? {
+        if (origins.isEmpty()) return null
+        val pages = PublicPages(
+            origins, networkKey = ::generation, httpClient = client,
+            hostValidator = hostValidator, meter = meter, owner = scope, probeSlots = probeSlots,
+        )
+        val home = pages.probe(::validHome, all)
+        return Ready(Routes(pages, lines, now() + refreshAfterMs), home)
     }
 
     private suspend fun cached(): String? = try {
-        cache.read()?.takeIf { it.length < 300 }?.let { publicRoot(it) }
+        cache.read()?.let(::httpsRoot)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null
     }
 
-    private suspend fun remember(origin: String) {
-        if (origin == lastGood) return
-        lastGood = origin
+    private suspend fun remember(origin: String, routes: Routes) = persistence.withLock {
+        if (origin == lastGood || current.value !== routes) return@withLock
         try {
             cache.write(origin)
+            lastGood = origin
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // A read-only cache should not prevent reading a verified page in this session.
+            // A read-only cache should not prevent reading a verified page.
         }
     }
 
-    suspend fun refresh() = mutex.withLock {
-        refreshLocked()
+    /** Single discovery per cold start or retired pool. Warm reads never wait for refresh. */
+    private suspend fun resolve(
+        replacing: Routes?,
+        excluded: Set<String> = emptySet(),
+        manual: Boolean = false,
+    ): Ready = discovery.withLock {
+        val existing = current.value
+        if (existing != null && existing !== replacing) return Ready(existing)
+        val start = now()
+        val startGeneration = generation()
+        val previous = persistence.withLock { lastGood } ?: cached()
+        val sources = listOfNotNull(previous, seedOrigin, permanentOrigin).distinct()
+        val candidates = sources.filterNot { it in excluded }
+        val cold = replacing == null && !manual
+        val cachedCandidate = previous?.takeIf { cold && it !in excluded }
+        val cachedFailed = if (cachedCandidate != null) CompletableDeferred<Unit>() else null
+        val tasks = candidates.mapIndexed { index, candidate ->
+            suspend {
+                when {
+                    candidate == cachedCandidate -> {
+                        var resolved: Ready? = null
+                        try {
+                            resolved = prepare(listOf(candidate))
+                            resolved
+                        } finally {
+                            if (resolved == null) cachedFailed?.complete(Unit)
+                        }
+                    }
+                    cachedFailed != null -> {
+                        withTimeoutOrNull(1_800L) { cachedFailed.await() }
+                        if (candidate == permanentOrigin) delay(600L)
+                        prepare(listOf(candidate))
+                    }
+                    else -> {
+                        val headStart = if (!cold) 900L else if (index > 0) 350L else 0L
+                        delay(headStart + if (candidate == permanentOrigin) 1_000L else 0L)
+                        prepare(listOf(candidate))
+                    }
+                }
+            }
+        }
+        val result = if (manual) {
+            withTimeoutOrNull(12_000L) { discover(sources, excluded, true) }
+                ?: prepare(candidates, all = true)
+        } else {
+            withTimeoutOrNull(12_000L) {
+                scope.firstSuccess(tasks + listOf(suspend {
+                    if (cachedFailed != null) {
+                        withTimeoutOrNull(1_800L) { cachedFailed.await() }
+                    } else if (cold) {
+                        delay(350L)
+                    }
+                    discover(sources, excluded, false)
+                }))
+            }
+        }
+        if (startGeneration != generation()) throw NoHealthyOrigin()
+        if (result == null) {
+            meter.failure("无可用线路")
+            if (existing != null) {
+                current.compareAndSet(existing, Routes(existing.pages, existing.lines, now() + 60_000L))
+            }
+            throw NoHealthyOrigin()
+        }
+        current.value = result.routes
+        meter.discovery(now() - start)
+        result
     }
 
-    private suspend fun refreshLocked() {
-        val previous = lastGood ?: cached()
-        val backups = listOfNotNull(previous?.takeUnless { it == permanentOrigin }, seedOrigin, permanentOrigin).distinct()
-        lines = discover(backups)
-        val fresh = lines.mapNotNull { publicRoot(it.origin) }.distinct()
-        val origins = fresh.ifEmpty { backups }
-        replacePoolLocked(origins)
-        deadline = clock.elapsedNow().inWholeMilliseconds + if (fresh.isEmpty()) 60_000L else refreshAfterMs
+    suspend fun refresh() = withContext(Dispatchers.Default) {
+        resolve(current.value, manual = true)
+        Unit
     }
 
-    private fun replacePoolLocked(origins: List<String>) {
-        // PublicPages shares this SiteDirectory's client, so close() is a no-op on non-owned pools.
-        pool = PublicPages(
-            origins = origins,
-            networkKey = { networkMonitor?.state?.value?.generation ?: 0L },
-            httpClient = client,
-        )
+    suspend fun status(): List<RouteTracker.Status> = current.value?.pages?.status().orEmpty()
+
+    suspend fun onNetworkChanged() {
+        current.value?.pages?.networkChanged()
     }
 
-    suspend fun status(): List<RouteTracker.Status> = mutex.withLock {
-        pool?.status().orEmpty()
-    }
-
-    suspend fun onNetworkChanged() = mutex.withLock {
-        pool?.networkChanged()
-        lastNetworkGen = networkMonitor?.state?.value?.generation
-    }
-
-    data class Article(val url: String, val host: String, val post: PostDetail)
+    class Article(val url: String, val host: String, val post: PostDetail)
 
     suspend fun article(id: String): Article {
         require(id.matches(Regex("[0-9]+")))
@@ -190,45 +263,53 @@ internal class SiteDirectory(
         }
     }
 
-    suspend fun <T> get(path: String, parse: (String, String) -> T): T = mutex.withLock {
-        require(path.startsWith("/") && !path.startsWith("//") && '?' !in path && '#' !in path)
-        val currentGen = networkMonitor?.state?.value?.generation
-        if (currentGen != null && currentGen != lastNetworkGen) {
-            lastNetworkGen = currentGen
-            pool?.networkChanged()
+    suspend fun <T> get(path: String, parse: (String, String) -> T): T = withContext(Dispatchers.Default) {
+        require(path.startsWith("/") && !path.startsWith("//") && path.none { it in "?#\\" || it.isISOControl() })
+        val warm = current.value
+        val network = generation()
+        val ready = if (warm != null) Ready(warm) else try {
+            resolve(null)
+        } catch (e: NoHealthyOrigin) {
+            if (network == generation()) throw e
+            resolve(null)
         }
-        if (pool == null || clock.elapsedNow().inWholeMilliseconds >= deadline) {
-            refreshLocked()
-        }
-        val validHome: (String) -> Boolean = { html ->
-            "post-card" in html && PageParsers.parseCategories(html).isNotEmpty() &&
-                ListParser.parse(html, permanentOrigin).items.isNotEmpty()
-        }
-        suspend fun read(pages: PublicPages): T {
-            var resolvedOrigin: String? = null
-            val result = pages.get(path, validHome) { html, url ->
-                parse(html, url).also { resolvedOrigin = normalizeOrigin(url) }
+        if (warm != null && now() >= warm.deadline && !discovery.isLocked) {
+            scope.launch {
+                try {
+                    resolve(warm)
+                } catch (_: NoHealthyOrigin) {
+                    // Keep serving the previous verified pool during a publication outage.
+                }
             }
-            resolvedOrigin?.let { remember(it) }
+        }
+        suspend fun read(source: Ready, attempts: Int): T {
+            val (result, origin) = source.routes.pages.get(path, ::validHome, source.home, attempts) { html, url ->
+                parse(html, url) to url.removeSuffix(path)
+            }
+            remember(origin, source.routes)
             return result
         }
         try {
-            return@withLock read(requireNotNull(pool))
+            read(ready, 2)
         } catch (e: PageAttemptsFailed) {
-            // The one retry is already spent. Rediscover on the next request, never replay twice.
-            deadline = 0L
-            throw e
+            if (e.attempted.size >= 2) {
+                current.compareAndSet(ready.routes, null)
+                throw e
+            }
+            val next = try {
+                resolve(ready.routes, e.attempted)
+            } catch (_: NoHealthyOrigin) {
+                throw e
+            }
+            meter.retry()
+            read(next, 1)
         } catch (_: NoHealthyOrigin) {
-            // A new publication can retire every address at once. Rediscover before falling back.
-            refreshLocked()
-            val fallback = listOfNotNull(lastGood, seedOrigin, permanentOrigin)
-            val candidates = lines.mapNotNull { publicRoot(it.origin) } + fallback
-            replacePoolLocked(candidates.distinct())
-            return@withLock read(requireNotNull(pool))
+            read(resolve(ready.routes), 2)
         }
     }
 
     override fun close() {
+        scope.cancel()
         if (ownsClient) client.close()
     }
 
@@ -238,6 +319,5 @@ internal class SiteDirectory(
         const val DEFAULT_SEED: String = "https://ajagnafdfbmwjpvabc.qqhixzqh.cc"
         val DEFAULT_FALLBACK_PORTALS: List<String> = listOf("https://mrdsb2.com", "https://meiridasai33.com")
         private const val MAX_DIRECTORY_BYTES = 1024 * 1024
-        private val HOST_REGEX = Regex("""[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}""")
     }
 }

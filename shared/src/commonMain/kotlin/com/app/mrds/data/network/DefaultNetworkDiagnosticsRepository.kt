@@ -30,6 +30,8 @@ internal class DefaultNetworkDiagnosticsRepository(
             )
         }
 
+    override fun getMetricsStream() = siteDirectory.meter.metricsStream
+
     override suspend fun getRouteHealth(): List<RouteHealth> =
         siteDirectory.status().map { it.toDomain() }
 
@@ -49,6 +51,8 @@ internal class DefaultNetworkDiagnosticsRepository(
             hostLabel = "https://$masked",
             healthy = failures == 0 && lastSuccessMs != null,
             latencyMs = latencyMs,
+            error = error,
+            active = active,
         )
     }
 }

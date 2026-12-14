@@ -40,10 +40,23 @@ data class NetworkStatus(
     val generation: Long,
 )
 
+data class NetworkMetrics(
+    val requests: Long = 0,
+    val hits: Long = 0,
+    val staleHits: Long = 0,
+    val joined: Long = 0,
+    val discoveryMs: Long? = null,
+    val retries: Long = 0,
+    val lastFailure: String? = null,
+    val lastPageMs: Long? = null,
+)
+
 data class RouteHealth(
     val hostLabel: String,
     val healthy: Boolean,
     val latencyMs: Long?,
+    val error: String? = null,
+    val active: Boolean = false,
 )
 
 data class AppPreferences(

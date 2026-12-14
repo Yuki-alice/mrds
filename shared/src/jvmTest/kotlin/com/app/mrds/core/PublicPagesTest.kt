@@ -13,7 +13,7 @@ class PublicPagesTest {
     @Test
     fun rejectedHomeAndRedirectNeverReceiveAReplayOnTheSameOrigin(): Unit = runBlocking {
         LocalNode().use { node ->
-            PublicPages(listOf(node.origin.toString())).use { pages ->
+            PublicPages(allowTestLoopback = true, origins = listOf(node.origin.toString())).use { pages ->
                 assertFailsWith<NoHealthyOrigin> {
                     pages.get("/post", { false }) { _, _ -> error("Invalid home") }
                 }
@@ -36,11 +36,11 @@ class PublicPagesTest {
                 first.content["/post"] = "late".toByteArray()
                 second.content["/post"] = "ok".toByteArray()
                 second.delayMs = 250
-                PublicPages(listOf(first.origin.toString(), second.origin.toString()), timeoutMs = 900L).use { pages ->
+                PublicPages(allowTestLoopback = true, origins = listOf(first.origin.toString(), second.origin.toString()), timeoutMs = 900L).use { pages ->
                     suspend fun get() = pages.get("/post", { "ready" in it }) { html, _ -> html }
                     first.responseCode = 403
                     assertFailsWith<NonRetryableHttpException> { get() }
-                    assertEquals(listOf("/"), second.requests.toList())
+                    assertEquals(0, second.requests.count { it == "/post" })
                     first.responseCode = 200
                     first.pageDelayMs = 1400
                     assertEquals("ok", get())
@@ -59,7 +59,8 @@ class PublicPagesTest {
                 second.content["/post"] = "second".toByteArray()
                 var network = 1L
                 PublicPages(
-                    listOf(first.origin.toString(), second.origin.toString()),
+                    allowTestLoopback = true,
+                    origins = listOf(first.origin.toString(), second.origin.toString()),
                     networkKey = { network },
                 ).use { pages ->
                     suspend fun get() = pages.get("/post", { "ready" in it }) { html, _ -> html }

@@ -16,22 +16,49 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
+import kotlin.concurrent.Volatile
+
+@Volatile
+private var activeVpnTransport: Boolean = false
 
 internal actual fun platformHostValidator(): HostValidator = HostValidator { host ->
     withContext(Dispatchers.IO) {
         try {
             val ips = InetAddress.getAllByName(host)
-            ips.none {
-                it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress ||
-                    it.isSiteLocalAddress || it.isMulticastAddress ||
-                    (it.address.size == 16 && (it.address.first().toInt() and 254) == 252)
+            ips.isNotEmpty() && ips.all {
+                NetworkInterface.getByInetAddress(it) == null &&
+                    (publicAddress(it.address) || isAndroidVpnFakeIp(it))
             }
         } catch (_: IOException) {
             false
         }
     }
 }
+
+private fun isAndroidVpnFakeIp(address: InetAddress): Boolean {
+    if (!isFakeIpAddress(address.address)) return false
+    if (activeVpnTransport) return true
+    return try {
+        val local = DatagramSocket().use { socket ->
+            socket.connect(address, 443)
+            socket.localAddress
+        }
+        if (local.isAnyLocalAddress || local.isLoopbackAddress) return false
+        val device = NetworkInterface.getByInetAddress(local) ?: return false
+        if (!device.isUp || device.isLoopback) return false
+        val name = "${device.name} ${device.displayName}".lowercase()
+        device.isPointToPoint || device.isVirtual || ANDROID_VPN_TOKENS.any { it in name }
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
+private val ANDROID_VPN_TOKENS = listOf("tun", "utun", "ppp", "wg", "vpn", "clash", "meta", "sing")
 
 internal class FileOriginCache(private val file: File) : OriginCache {
     override suspend fun read(): String? = withContext(Dispatchers.IO) {
@@ -60,6 +87,7 @@ internal class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
     private val connectivity = Connectivity(scope = scope) { autoStart = false }
     private val _state = MutableStateFlow(readCurrentState(generation = 0L))
     override val state: StateFlow<NetworkState> = _state.asStateFlow()
+    private var activeNetwork = cm?.activeNetwork
     private var collectorJob: Job? = null
 
     override fun start() {
@@ -86,38 +114,45 @@ internal class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
     }
 
     private fun applyStatus(status: Connectivity.Status) {
-        val nextConnected = status.isConnected
-        val nextKind = when (status) {
-            is Connectivity.Status.Disconnected -> NetworkKind.OFFLINE
-            is Connectivity.Status.Connected -> resolveKind(status.metered)
-        }
+        val network = cm?.activeNetwork
         val prev = _state.value
-        if (prev.connected != nextConnected || prev.kind != nextKind) {
-            _state.value = NetworkState(nextConnected, nextKind, prev.generation + 1L)
+        val snapshot = readCurrentState(prev.generation)
+        if (network == null && status.isConnected) return
+        if (snapshot != prev || activeNetwork != network) {
+            activeNetwork = network
+            _state.value = snapshot.copy(generation = prev.generation + 1)
         }
     }
 
     private fun readCurrentState(generation: Long): NetworkState {
-        val network = cm?.activeNetwork ?: return NetworkState(false, NetworkKind.OFFLINE, generation)
-        val caps = cm.getNetworkCapabilities(network) ?: return NetworkState(false, NetworkKind.OFFLINE, generation)
+        val manager = cm ?: run {
+            activeVpnTransport = false
+            return NetworkState(false, NetworkKind.OFFLINE, generation)
+        }
+        val network = manager.activeNetwork ?: run {
+            activeVpnTransport = false
+            return NetworkState(false, NetworkKind.OFFLINE, generation)
+        }
+        val caps = manager.getNetworkCapabilities(network) ?: run {
+            activeVpnTransport = false
+            return NetworkState(false, NetworkKind.OFFLINE, generation)
+        }
         val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        if (!hasInternet) return NetworkState(false, NetworkKind.OFFLINE, generation)
+        if (!hasInternet) {
+            activeVpnTransport = false
+            return NetworkState(false, NetworkKind.OFFLINE, generation)
+        }
+        activeVpnTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            @Suppress("DEPRECATION")
+            manager.allNetworks.any { candidate ->
+                manager.getNetworkCapabilities(candidate)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            }
         val kind = when {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkKind.WIFI
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.CELLULAR
             else -> NetworkKind.OTHER
         }
         return NetworkState(true, kind, generation)
-    }
-
-    private fun resolveKind(metered: Boolean): NetworkKind {
-        val network = cm?.activeNetwork
-        val caps = network?.let { cm.getNetworkCapabilities(it) }
-        return when {
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> NetworkKind.WIFI
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> NetworkKind.CELLULAR
-            metered -> NetworkKind.CELLULAR
-            else -> NetworkKind.WIFI
-        }
     }
 }

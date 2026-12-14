@@ -4,10 +4,10 @@ import com.app.mrds.core.network.NoHealthyOrigin
 import com.app.mrds.core.network.NonRetryableHttpException
 import com.app.mrds.core.network.PageAttemptsFailed
 import com.app.mrds.core.network.PageTooLargeException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ServerResponseException
-import io.ktor.client.network.sockets.SocketTimeoutException
 import kotlinx.io.IOException
 
 internal fun Throwable.toAppError(isDeviceOffline: Boolean = false): AppError {
@@ -44,7 +44,7 @@ internal fun Throwable.toAppError(isDeviceOffline: Boolean = false): AppError {
             if ("Insufficient storage" in msg || "Disk full" in msg) {
                 AppError(type = AppErrorType.STORAGE_INSUFFICIENT)
             } else {
-                AppError(type = AppErrorType.INVALID_CONTENT, detailHint = msg.takeIf { it.isNotBlank() })
+                AppError(type = AppErrorType.INVALID_CONTENT)
             }
         }
         is IOException -> {
@@ -55,6 +55,6 @@ internal fun Throwable.toAppError(isDeviceOffline: Boolean = false): AppError {
                 AppError(type = AppErrorType.NETWORK_UNAVAILABLE)
             }
         }
-        else -> AppError(type = AppErrorType.UNKNOWN, detailHint = message?.takeIf { it.isNotBlank() })
+        else -> AppError(type = AppErrorType.UNKNOWN)
     }
 }
