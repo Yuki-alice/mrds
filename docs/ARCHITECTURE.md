@@ -123,8 +123,9 @@
 | `feature/feed/` | 首页信息流、分类切换和搜索框入口 |
 | `feature/search/` | 「搜索与筛选」二级页，管理站内关键词、筛选条件和结果列表 |
 | `feature/detail/`、`feature/download/` | 阅读与播放界面、已下载内容的本地搜索和任务队列 |
-| `feature/profile/`（计划新增） | 「我的」入口，汇集收藏、历史、稍后看与设置入口 |
-| `feature/settings/`、`feature/account/` | 阅读、存储、线路偏好及账号交互 |
+| `feature/profile/` | 「我的」入口，汇集最近看过、收藏、历史、稍后看与设置入口（含 `Favorites` / `WatchLater` / `History` 二级页） |
+| `feature/settings/` | 7 分组应用设置（外观与交互、阅读、播放、网络、下载、数据与存储、关于），宽屏采用 List-Detail 双栏布局 |
+| `feature/account/` | 预留账号同步与远端收藏适配 |
 
 **新增功能**时，在 `feature/<功能名>/` 下按需创建 `presentation/`、`navigation/` 等包，并在应用的 `navigation/` 注册目的地。功能之间通过回调与导航协作。页面通过领域接口访问数据，避免直接引用其他功能的 ViewModel、DAO 或网络客户端。同一 Gradle 模块内的包共享 `internal` 可见性，代码评审时需检查这些依赖方向。
 

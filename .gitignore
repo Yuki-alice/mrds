@@ -18,9 +18,8 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
 
-# Local-only workspace links, archived skills, legacy prototype and draft UI prototype
+# Local-only workspace links, archived skills and legacy prototype
 .agents/
 .claude/
 .skills-parked/
 未命名文件夹/
-docs/prototype/
