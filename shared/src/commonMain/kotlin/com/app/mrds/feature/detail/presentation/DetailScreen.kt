@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,13 +31,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +63,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,19 +76,21 @@ import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostComment
 import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
 import com.app.mrds.core.ui.component.ArticleZoomImage
+import com.app.mrds.core.ui.component.GalleryImage
+import com.app.mrds.core.ui.component.MediaGalleryViewer
 import com.app.mrds.core.ui.component.MrdsEmptyState
 import com.app.mrds.core.ui.component.MrdsErrorState
+import com.app.mrds.core.ui.component.MrdsVerticalScrollbar
 import com.app.mrds.core.ui.component.PostListSkeleton
+import com.app.mrds.core.ui.component.VideoPlayerFullscreenDialog
+import com.app.mrds.core.ui.component.formatDurationMs
 import com.app.mrds.core.ui.icon.MrdsIcons
 import com.app.mrds.core.ui.theme.MrdsThemeExtras
 import com.app.mrds.core.ui.theme.tintColorSchemeForCover
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import org.openani.mediamp.compose.MediampPlayerSurface
 import org.openani.mediamp.compose.rememberMediampPlayer
-import org.openani.mediamp.playUri
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -118,7 +122,11 @@ internal fun DetailScreen(
         val commentState = rememberLazyListState()
         val scope = rememberCoroutineScope()
         val blocks = state.detail?.blocks.orEmpty()
-
+        val activeVideoSession = state.activeVideo
+        val videoPlayer = if (activeVideoSession != null) rememberMediampPlayer() else null
+        if (videoPlayer != null) {
+            DetailVideoPlaybackHost(state = state, player = videoPlayer, onAction = onAction)
+        }
         // Track reading scroll position cleanly (anchor restores scroll block index only).
         LaunchedEffect(state.postId, blocks.size) {
             if (blocks.isEmpty()) return@LaunchedEffect
@@ -320,16 +328,21 @@ internal fun DetailScreen(
                                                             .clickable { onAction(DetailUiAction.OpenImage(block.url)) },
                                                     )
                                                 }
-                                                is PostBlock.Video -> {
-                                                    val url = selectVideoUrl(block)
-                                                    VideoPlayCard(
-                                                        onClick = { onAction(DetailUiAction.ClickVideo(block.mediaId, url)) },
-                                                    )
-                                                }
+                                                is PostBlock.Video -> DetailVideoBlock(
+                                                    block = block,
+                                                    state = state,
+                                                    player = videoPlayer,
+                                                    selectVideoUrl = selectVideoUrl,
+                                                    onAction = onAction,
+                                                )
                                                 is PostBlock.Missing -> Unit
                                             }
                                         }
                                     }
+                                    MrdsVerticalScrollbar(
+                                        listState = listState,
+                                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                                    )
                                 }
                             }
                         }
@@ -374,29 +387,19 @@ internal fun DetailScreen(
 
         val lightboxUrl = state.lightboxImageUrl
         if (lightboxUrl != null) {
+            val galleryImages = blocks.filterIsInstance<PostBlock.Image>().map { GalleryImage.Remote(it.url) }
+            val lightboxIndex = galleryImages.indexOfFirst { it is GalleryImage.Remote && it.url == lightboxUrl }
             Dialog(
                 onDismissRequest = { onAction(DetailUiAction.DismissLightbox) },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(
+                MediaGalleryViewer(
+                    images = galleryImages,
+                    initialIndex = lightboxIndex,
+                    imageLoader = imageLoader,
+                    onClose = { onAction(DetailUiAction.DismissLightbox) },
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        ArticleZoomImage(
-                            address = lightboxUrl,
-                            loader = imageLoader,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        IconButton(
-                            onClick = { onAction(DetailUiAction.DismissLightbox) },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
-                        ) {
-                            Icon(MrdsIcons.Close, contentDescription = "关闭图片")
-                        }
-                    }
-                }
+                )
             }
         }
 
@@ -420,56 +423,19 @@ internal fun DetailScreen(
         }
 
         val activeVideo = state.activeVideo
-        if (activeVideo != null) {
-            VideoPlayerModal(
-                session = activeVideo,
+        if (activeVideo != null && state.videoFullscreen && videoPlayer != null) {
+            VideoPlayerFullscreenDialog(
+                player = videoPlayer,
+                title = state.detail?.title ?: state.initialTitle,
+                downloadTask = state.postTasks.videoDownloadTask(activeVideo.mediaId),
+                onExitFullscreen = { onAction(DetailUiAction.ToggleVideoFullscreen) },
+                onDownload = { onAction(DetailUiAction.DownloadVideo(activeVideo.mediaId)) },
+                onRetry = { onAction(DetailUiAction.RetryVideo) },
+                onClose = { onAction(DetailUiAction.CloseVideoPlayer) },
                 onSaveCheckpoint = { pos, playing ->
                     onAction(DetailUiAction.SaveVideoCheckpoint(activeVideo.mediaId, pos, playing))
                 },
-                onRestart = { onAction(DetailUiAction.RestartActiveVideo) },
-                onClose = { onAction(DetailUiAction.CloseVideoPlayer) },
             )
-        }
-    }
-}
-
-@Composable
-private fun VideoPlayCard(
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = MrdsIcons.PlayArrow,
-                        contentDescription = "播放视频",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                        text = "全屏播放",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
         }
     }
 }
@@ -486,80 +452,128 @@ private fun BottomExpressiveActionBar(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 2.dp,
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .navigationBarsPadding(),
         ) {
-            ButtonGroup(
-                overflowIndicator = {},
-                modifier = Modifier.weight(1f),
+            val showLabels = maxWidth >= 420.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                toggleableItem(
-                    checked = state.isFavorite,
-                    label = "收藏",
-                    onCheckedChange = { onAction(DetailUiAction.ToggleFavorite) },
-                )
-                toggleableItem(
-                    checked = state.isWatchLater,
-                    label = "稍后看",
-                    onCheckedChange = { onAction(DetailUiAction.ToggleWatchLater) },
-                )
-                clickableItem(
-                    onClick = { onAction(DetailUiAction.ToggleComments) },
-                    label = state.comments?.let { "评论(${it.count})" } ?: "评论",
-                )
-            }
-
-            Box {
-                SplitButtonLayout(
-                    leadingButton = {
-                        SplitButtonDefaults.TonalLeadingButton(
-                            onClick = { onAction(DetailUiAction.DownloadFullPost) },
-                        ) {
-                            Icon(
-                                imageVector = MrdsIcons.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("下载")
-                        }
-                    },
-                    trailingButton = {
-                        SplitButtonDefaults.TonalTrailingButton(
-                            checked = downloadMenuExpanded,
-                            onCheckedChange = { downloadMenuExpanded = it },
-                        ) {
-                            Icon(
-                                imageVector = MrdsIcons.KeyboardArrowDown,
-                                contentDescription = "更多下载选项",
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
-                DropdownMenu(
-                    expanded = downloadMenuExpanded,
-                    onDismissRequest = { downloadMenuExpanded = false },
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("仅下载视频") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onAction(DetailUiAction.DownloadVideosOnly)
+                    FilledTonalToggleButton(
+                        checked = state.isFavorite,
+                        onCheckedChange = { onAction(DetailUiAction.ToggleFavorite) },
+                        modifier = Modifier.weight(1f),
+                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isFavorite) MrdsIcons.Bookmark else MrdsIcons.BookmarkBorder,
+                            contentDescription = "收藏",
+                            modifier = Modifier.size(18.dp),
+                        )
+                        if (showLabels) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("收藏", maxLines = 1)
+                        }
+                    }
+                    FilledTonalToggleButton(
+                        checked = state.isWatchLater,
+                        onCheckedChange = { onAction(DetailUiAction.ToggleWatchLater) },
+                        modifier = Modifier.weight(1f),
+                        shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = MrdsIcons.Schedule,
+                            contentDescription = "稍后看",
+                            modifier = Modifier.size(18.dp),
+                        )
+                        if (showLabels) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("稍后看", maxLines = 1)
+                        }
+                    }
+                    FilledTonalToggleButton(
+                        checked = state.commentsOpen,
+                        onCheckedChange = { onAction(DetailUiAction.ToggleComments) },
+                        modifier = Modifier.weight(1f),
+                        shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = MrdsIcons.ChatBubble,
+                            contentDescription = state.comments?.let { "评论(${it.count})" } ?: "评论",
+                            modifier = Modifier.size(18.dp),
+                        )
+                        if (showLabels) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(state.comments?.let { "评论(${it.count})" } ?: "评论", maxLines = 1)
+                        } else if (state.comments != null) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("${state.comments.count}", maxLines = 1)
+                        }
+                    }
+                }
+
+                Box {
+                    SplitButtonLayout(
+                        leadingButton = {
+                            SplitButtonDefaults.TonalLeadingButton(
+                                onClick = { onAction(DetailUiAction.DownloadFullPost) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = MrdsIcons.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("下载", maxLines = 1)
+                            }
+                        },
+                        trailingButton = {
+                            SplitButtonDefaults.TonalTrailingButton(
+                                checked = downloadMenuExpanded,
+                                onCheckedChange = { downloadMenuExpanded = it },
+                            ) {
+                                Icon(
+                                    imageVector = MrdsIcons.KeyboardArrowDown,
+                                    contentDescription = "更多下载选项",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("仅下载图片") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onAction(DetailUiAction.DownloadImagesOnly)
-                        },
-                    )
+                    DropdownMenu(
+                        expanded = downloadMenuExpanded,
+                        onDismissRequest = { downloadMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("仅下载视频") },
+                            onClick = {
+                                downloadMenuExpanded = false
+                                onAction(DetailUiAction.DownloadVideosOnly)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("仅下载图片") },
+                            onClick = {
+                                downloadMenuExpanded = false
+                                onAction(DetailUiAction.DownloadImagesOnly)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -722,87 +736,4 @@ private fun CommentCard(comment: PostComment, depth: Int = 0) {
             }
         }
     }
-}
-
-@Composable
-private fun VideoPlayerModal(
-    session: VideoPlaybackSession,
-    onSaveCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
-    onRestart: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val player = rememberMediampPlayer()
-    var showRestartHint by remember(session) { mutableStateOf(session.showRestartHint) }
-
-    LaunchedEffect(session.uri, session.startPositionMs) {
-        player.playUri(
-            uri = session.uri,
-            playWhenReady = true,
-            startPositionMillis = session.startPositionMs,
-        )
-    }
-
-    LaunchedEffect(session.showRestartHint, session.startPositionMs) {
-        if (session.showRestartHint) {
-            showRestartHint = true
-            delay(4000)
-            showRestartHint = false
-        }
-    }
-
-    Dialog(
-        onDismissRequest = {
-            onSaveCheckpoint(player.currentPositionMillis.value, false)
-            onClose()
-        },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MrdsThemeExtras.semantic.mediaScrim),
-            ) {
-                MediampPlayerSurface(
-                    mediampPlayer = player,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                IconButton(
-                    onClick = {
-                        onSaveCheckpoint(player.currentPositionMillis.value, false)
-                        onClose()
-                    },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
-                ) {
-                    Icon(MrdsIcons.Close, contentDescription = "关闭播放器")
-                }
-
-                if (showRestartHint) {
-                    FilledTonalButton(
-                        onClick = {
-                            showRestartHint = false
-                            player.seekTo(0L)
-                            onRestart()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(20.dp),
-                    ) {
-                        Text("从头播放")
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun formatDurationMs(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val min = totalSec / 60L
-    val sec = totalSec % 60L
-    val secStr = if (sec < 10) "0$sec" else "$sec"
-    return "$min:$secStr"
 }

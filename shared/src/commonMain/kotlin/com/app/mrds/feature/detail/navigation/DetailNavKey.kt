@@ -20,8 +20,20 @@ internal data class PostDetailRoute(
     override fun toString(): String = "PostDetailRoute(postId=$postId)"
 }
 
+/** 从「下载 → 已下载」媒体列表直接打开本地图片/视频的查看器。 */
+@Serializable
+@SerialName("com.app.mrds.DownloadedMediaRoute")
+internal data class DownloadedMediaRoute(
+    val postId: String,
+    val mediaId: String,
+    val isVideo: Boolean,
+) : DetailNavKey {
+    override fun toString(): String = "DownloadedMediaRoute(postId=$postId, mediaId=$mediaId)"
+}
+
 internal val DetailNavSerializers = SerializersModule {
     polymorphic(NavKey::class) {
         subclass(PostDetailRoute::class)
+        subclass(DownloadedMediaRoute::class)
     }
 }

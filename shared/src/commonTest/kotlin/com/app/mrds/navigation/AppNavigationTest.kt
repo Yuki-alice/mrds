@@ -1,6 +1,7 @@
 package com.app.mrds.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.app.mrds.feature.detail.navigation.DownloadedMediaRoute
 import com.app.mrds.feature.detail.navigation.PostDetailRoute
 import com.app.mrds.feature.download.navigation.DownloadRoute
 import com.app.mrds.feature.feed.navigation.FeedRoute
@@ -36,6 +37,7 @@ class AppNavigationTest {
             TopicListRoute(TopicKind.CATEGORY, "hot", "热门"),
             SearchRoute(initialQuery = "测试"),
             PostDetailRoute(postId = "8316", initialTitle = "标题", initialCoverUrl = null, openComments = true),
+            DownloadedMediaRoute(postId = "8316", mediaId = "v1", isVideo = true),
             DownloadRoute,
             ProfileRoute,
             FavoritesRoute,

@@ -7,10 +7,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -24,11 +27,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
+import coil3.PlatformContext
+import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.model.CommentList
+import com.app.mrds.core.model.PostBlock
+import com.app.mrds.core.model.PostDetail
 import com.app.mrds.core.ui.adaptive.MrdsAdaptiveNavShell
 import com.app.mrds.core.ui.adaptive.MrdsTopDestination
 import com.app.mrds.core.ui.adaptive.MrdsWidthBucket
 import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
+import com.app.mrds.core.ui.theme.MrdsTheme
 import com.app.mrds.feature.detail.navigation.PostDetailRoute
+import com.app.mrds.feature.detail.presentation.DetailScreen
+import com.app.mrds.feature.detail.presentation.DetailUiState
 import com.app.mrds.feature.download.navigation.DownloadRoute
 import com.app.mrds.feature.feed.FakeFeedContentRepository
 import com.app.mrds.feature.feed.FakeFeedDownloadRepository
@@ -236,6 +247,70 @@ class NavigationRetentionTest {
             } finally {
                 scene.close()
                 owner.viewModelStore.clear()
+            }
+        }
+    }
+
+    @Test
+    fun detailScreenRendersOnNarrowAndWideWidthsWithoutConstraintCrash(): Unit = runBlocking {
+        withContext(Dispatchers.Main) {
+            val imageLoader = ArticleImageLoader(PlatformContext.INSTANCE)
+            val detail = PostDetail(
+                id = "8316",
+                title = "窄屏详情工具栏与响应式约束验证",
+                author = "测试作者",
+                authorId = "1",
+                publishedAt = null,
+                publishedLabel = "今天",
+                categories = emptyList(),
+                tags = emptyList(),
+                blocks = listOf(
+                    PostBlock.Text("b-1", "正文测试段落", "p"),
+                    PostBlock.Video("b-2", "video-1", sources = emptyList()),
+                ),
+                filteredNodes = 0,
+            )
+            val state = DetailUiState(
+                postId = "8316",
+                initialTitle = detail.title,
+                detail = detail,
+                isLoading = false,
+                comments = CommentList(count = 128, topLevel = 12, items = emptyList()),
+            )
+            try {
+                for ((width, bucket) in listOf(
+                    320 to MrdsWidthBucket.COMPACT,
+                    360 to MrdsWidthBucket.COMPACT,
+                    960 to MrdsWidthBucket.EXPANDED,
+                )) {
+                    val scene = ImageComposeScene(width, 680, coroutineContext = Dispatchers.Main) {
+                        MrdsTheme {
+                            val listState = rememberLazyListState()
+                            val snackbar = remember { SnackbarHostState() }
+                            DetailScreen(
+                                listState = listState,
+                                state = state,
+                                windowLayout = MrdsWindowLayout(bucket),
+                                imageLoader = imageLoader,
+                                snackbarHostState = snackbar,
+                                selectVideoUrl = { "" },
+                                onAction = {},
+                            )
+                        }
+                    }
+                    try {
+                        var nanos = System.nanoTime()
+                        repeat(3) {
+                            nanos += 300_000_000L
+                            scene.render(nanos).close()
+                            delay(10)
+                        }
+                    } finally {
+                        scene.close()
+                    }
+                }
+            } finally {
+                imageLoader.close()
             }
         }
     }

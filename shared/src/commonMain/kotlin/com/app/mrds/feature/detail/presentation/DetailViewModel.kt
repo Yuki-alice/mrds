@@ -1,6 +1,7 @@
 package com.app.mrds.feature.detail.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
@@ -33,6 +34,7 @@ internal class DetailViewModel(
     initialTitle: String,
     initialCoverUrl: String?,
     openCommentsInitially: Boolean,
+    private val archiveFileSystem: ArchiveFileSystem? = null,
 ) : BaseViewModel<DetailUiAction, DetailUiState, DetailUiEffect>(
     DetailUiState(
         postId = postId,
@@ -108,9 +110,13 @@ internal class DetailViewModel(
             DetailUiAction.ToggleFullscreen -> updateState {
                 copy(isImmersiveFullscreen = !isImmersiveFullscreen)
             }
+            DetailUiAction.ToggleVideoFullscreen -> updateState {
+                if (activeVideo == null) this else copy(videoFullscreen = !videoFullscreen)
+            }
             DetailUiAction.DownloadFullPost -> enqueueFullPost()
             DetailUiAction.DownloadVideosOnly -> enqueueVideosOnly()
             DetailUiAction.DownloadImagesOnly -> enqueueImagesOnly()
+            is DetailUiAction.DownloadVideo -> downloadVideo(action.mediaId)
             is DetailUiAction.OpenTag -> sendEffect(DetailUiEffect.OpenTagList(action.slug, action.label))
             is DetailUiAction.OpenCategory -> sendEffect(DetailUiEffect.OpenCategoryList(action.slug, action.name))
             is DetailUiAction.OpenAuthor -> sendEffect(DetailUiEffect.OpenAuthorList(action.authorId, action.name))
@@ -122,6 +128,7 @@ internal class DetailViewModel(
                 updateState {
                     copy(
                         resumePrompt = null,
+                        videoFullscreen = false,
                         activeVideo = VideoPlaybackSession(
                             mediaId = prompt.mediaId,
                             uri = prompt.uri,
@@ -136,6 +143,7 @@ internal class DetailViewModel(
                 updateState {
                     copy(
                         resumePrompt = null,
+                        videoFullscreen = false,
                         activeVideo = VideoPlaybackSession(
                             mediaId = prompt.mediaId,
                             uri = prompt.uri,
@@ -167,7 +175,11 @@ internal class DetailViewModel(
                     ),
                 )
             }
-            DetailUiAction.CloseVideoPlayer -> updateState { copy(activeVideo = null) }
+            DetailUiAction.CloseVideoPlayer -> updateState { copy(activeVideo = null, videoFullscreen = false) }
+            is DetailUiAction.ClearVideoCheckpoint -> viewModelScope.launch {
+                libraryRepository.clearPlaybackCheckpoint(currentState.postId, action.mediaId)
+            }
+            DetailUiAction.RetryVideo -> retryVideo()
             is DetailUiAction.SaveReadingAnchor -> viewModelScope.launch {
                 libraryRepository.saveReadingAnchor(
                     ReadingAnchor(
@@ -313,18 +325,48 @@ internal class DetailViewModel(
         }
     }
 
-    private fun handleVideoClick(mediaId: String, fallbackUrl: String) {
-        val asset = currentState.offlineAssets[mediaId]
-        val resolvedUri = asset?.manifestPath?.takeIf { it.isNotBlank() }
-            ?: asset?.relativePath?.takeIf { it.isNotBlank() }
-            ?: fallbackUrl
-
-        if (resolvedUri.isBlank()) {
-            sendEffect(DetailUiEffect.ShowMessage("暂无可播放的视频源"))
+    private fun downloadVideo(mediaId: String) {
+        val post = currentState.detail ?: return
+        val block = post.blocks.filterIsInstance<PostBlock.Video>().firstOrNull { it.mediaId == mediaId }
+        if (block == null) {
+            sendEffect(DetailUiEffect.ShowMessage("当前帖子不含该视频"))
             return
         }
+        launchGuarded(onError = ::emitError) {
+            downloadRepository.enqueueVideo(post, mediaId)
+            sendEffect(DetailUiEffect.ShowMessage("已加入视频下载队列"))
+        }
+    }
 
+    private fun retryVideo() {
+        val session = currentState.activeVideo ?: return
+        if (currentState.offlineAssets.containsKey(session.mediaId)) {
+            updateState { copy(videoReloadToken = videoReloadToken + 1) }
+            return
+        }
+        launchGuarded(onError = ::emitError) {
+            val fresh = contentRepository.getPostDetail(currentState.postId, forceRefresh = true)
+            val block = fresh.blocks.filterIsInstance<PostBlock.Video>().firstOrNull { it.mediaId == session.mediaId }
+            val freshUrl = block?.let(::selectVideoSourceUrl).orEmpty()
+            updateState {
+                copy(
+                    detail = fresh,
+                    activeVideo = if (freshUrl.isNotBlank()) session.copy(uri = freshUrl) else session,
+                    videoReloadToken = videoReloadToken + 1,
+                )
+            }
+        }
+    }
+
+    private fun handleVideoClick(mediaId: String, fallbackUrl: String) {
         viewModelScope.launch {
+            val asset = currentState.offlineAssets[mediaId]
+            val resolvedUri = asset?.let { resolveOfflineVideoUri(it) } ?: fallbackUrl
+            if (resolvedUri.isBlank()) {
+                sendEffect(DetailUiEffect.ShowMessage("暂无可播放的视频源"))
+                return@launch
+            }
+
             val saved = runCatching {
                 libraryRepository.getPlaybackCheckpoint(currentState.postId, mediaId)
             }.getOrNull()
@@ -345,6 +387,7 @@ internal class DetailViewModel(
                     VideoResumeMode.AUTO_WITH_RESTART_HINT -> {
                         updateState {
                             copy(
+                                videoFullscreen = false,
                                 activeVideo = VideoPlaybackSession(
                                     mediaId = mediaId,
                                     uri = resolvedUri,
@@ -357,6 +400,7 @@ internal class DetailViewModel(
                     VideoResumeMode.ALWAYS_RESTART -> {
                         updateState {
                             copy(
+                                videoFullscreen = false,
                                 activeVideo = VideoPlaybackSession(
                                     mediaId = mediaId,
                                     uri = resolvedUri,
@@ -370,6 +414,7 @@ internal class DetailViewModel(
             } else {
                 updateState {
                     copy(
+                        videoFullscreen = false,
                         activeVideo = VideoPlaybackSession(
                             mediaId = mediaId,
                             uri = resolvedUri,
@@ -380,6 +425,14 @@ internal class DetailViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun resolveOfflineVideoUri(asset: com.app.mrds.core.model.ArchiveAsset): String? {
+        // relativePath 才是可播放的本地媒体文件（HLS 的 index.m3u8 / MP4 的 video.mp4）；
+        // manifestPath 是校验清单 JSON，不能当媒体地址用。
+        val relative = asset.relativePath.takeIf { it.isNotBlank() } ?: return null
+        val absolute = runCatching { archiveFileSystem?.resolveAbsolutePath(relative) }.getOrNull() ?: return null
+        return absolute.toFileUri()
     }
 
     fun selectVideoSourceUrl(video: PostBlock.Video): String {
@@ -422,3 +475,7 @@ private fun PostDetail.toPostSummary(fallbackCoverUrl: String?): PostSummary {
         hot = false,
     )
 }
+
+internal fun String.toFileUri(): String =
+    if (startsWith("file:")) this
+    else "file:///" + replace('\\', '/').trimStart('/')

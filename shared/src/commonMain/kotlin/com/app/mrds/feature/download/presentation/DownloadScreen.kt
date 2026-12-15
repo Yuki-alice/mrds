@@ -56,6 +56,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 internal fun DownloadRoute(
     onOpenPost: (postId: String, title: String) -> Unit,
+    onOpenMedia: (postId: String, mediaId: String, isVideo: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DownloadViewModel = koinViewModel(),
 ) {
@@ -67,6 +68,7 @@ internal fun DownloadRoute(
     CollectEffect(viewModel.effect) { effect ->
         when (effect) {
             is DownloadUiEffect.NavigateToDetail -> onOpenPost(effect.postId, effect.title)
+            is DownloadUiEffect.NavigateToMedia -> onOpenMedia(effect.postId, effect.mediaId, effect.isVideo)
             is DownloadUiEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
         }
     }
@@ -233,7 +235,9 @@ private fun DownloadedContentList(
                     items(state.videos, key = { "${it.postId}:${it.mediaId}" }) { item ->
                         MediaAssetRow(
                             item = item,
-                            onClick = { onAction(DownloadUiAction.OpenPost(item.postId, item.postTitle)) },
+                            onClick = {
+                                onAction(DownloadUiAction.OpenMedia(item.postId, item.mediaId, item.kind != ArchiveAssetKind.IMAGE))
+                            },
                             onDelete = { onAction(DownloadUiAction.DeleteMediaAsset(item.postId, item.mediaId)) },
                         )
                     }
@@ -256,7 +260,9 @@ private fun DownloadedContentList(
                     items(state.images, key = { "${it.postId}:${it.mediaId}" }) { item ->
                         MediaAssetRow(
                             item = item,
-                            onClick = { onAction(DownloadUiAction.OpenPost(item.postId, item.postTitle)) },
+                            onClick = {
+                                onAction(DownloadUiAction.OpenMedia(item.postId, item.mediaId, item.kind != ArchiveAssetKind.IMAGE))
+                            },
                             onDelete = { onAction(DownloadUiAction.DeleteMediaAsset(item.postId, item.mediaId)) },
                         )
                     }

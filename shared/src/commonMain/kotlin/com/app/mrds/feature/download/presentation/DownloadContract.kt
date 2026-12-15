@@ -23,6 +23,7 @@ internal sealed interface DownloadUiAction : UiAction {
     data class SelectFilter(val filter: DownloadedMediaFilter) : DownloadUiAction
     data class QueryChanged(val query: String) : DownloadUiAction
     data class OpenPost(val postId: String, val title: String) : DownloadUiAction
+    data class OpenMedia(val postId: String, val mediaId: String, val isVideo: Boolean) : DownloadUiAction
     data class DeleteArchive(val postId: String) : DownloadUiAction
     data class DeleteMediaAsset(val postId: String, val mediaId: String) : DownloadUiAction
     data class PauseTask(val taskId: String) : DownloadUiAction
@@ -37,5 +38,6 @@ internal sealed interface DownloadUiAction : UiAction {
 
 internal sealed interface DownloadUiEffect : UiEffect {
     data class NavigateToDetail(val postId: String, val title: String) : DownloadUiEffect
+    data class NavigateToMedia(val postId: String, val mediaId: String, val isVideo: Boolean) : DownloadUiEffect
     data class ShowMessage(val message: String) : DownloadUiEffect
 }

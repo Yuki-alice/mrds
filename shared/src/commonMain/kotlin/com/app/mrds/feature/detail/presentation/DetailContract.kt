@@ -38,6 +38,8 @@ internal data class DetailUiState(
     val lightboxImageUrl: String? = null,
     val resumePrompt: VideoResumePrompt? = null,
     val activeVideo: VideoPlaybackSession? = null,
+    val videoFullscreen: Boolean = false,
+    val videoReloadToken: Int = 0,
 ) : UiState
 
 internal sealed interface DetailUiAction : UiAction {
@@ -57,6 +59,10 @@ internal sealed interface DetailUiAction : UiAction {
     data class OpenImage(val url: String) : DetailUiAction
     data object DismissLightbox : DetailUiAction
     data class ClickVideo(val mediaId: String, val fallbackUrl: String) : DetailUiAction
+    data object ToggleVideoFullscreen : DetailUiAction
+    data class DownloadVideo(val mediaId: String) : DetailUiAction
+    data class ClearVideoCheckpoint(val mediaId: String) : DetailUiAction
+    data object RetryVideo : DetailUiAction
     data object ConfirmResumeVideo : DetailUiAction
     data object RestartVideoFromPrompt : DetailUiAction
     data object DismissResumePrompt : DetailUiAction

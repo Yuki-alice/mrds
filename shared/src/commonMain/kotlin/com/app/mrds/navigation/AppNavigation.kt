@@ -38,8 +38,10 @@ import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
 import com.app.mrds.core.ui.adaptive.rememberMrdsWindowLayout
 import com.app.mrds.core.ui.theme.MrdsThemeExtras
 import com.app.mrds.feature.detail.navigation.DetailNavSerializers
+import com.app.mrds.feature.detail.navigation.DownloadedMediaRoute
 import com.app.mrds.feature.detail.navigation.PostDetailRoute
 import com.app.mrds.feature.detail.presentation.DetailRoute
+import com.app.mrds.feature.detail.presentation.DownloadedMediaViewerRoute
 import com.app.mrds.feature.download.navigation.DownloadNavSerializers
 import com.app.mrds.feature.download.presentation.DownloadRoute
 import com.app.mrds.feature.feed.navigation.FeedNavSerializers
@@ -276,6 +278,17 @@ private fun appEntryProvider(
     entry<DownloadDestRoute> {
         DownloadRoute(
             onOpenPost = { postId, title -> onOpenDetail(postId, title, null) },
+            onOpenMedia = { postId, mediaId, isVideo ->
+                backStack.add(DownloadedMediaRoute(postId, mediaId, isVideo))
+            },
+        )
+    }
+    entry<DownloadedMediaRoute> { key ->
+        DownloadedMediaViewerRoute(
+            postId = key.postId,
+            mediaId = key.mediaId,
+            isVideo = key.isVideo,
+            onBack = { popSafely(backStack) },
         )
     }
     entry<ProfileDestRoute> {

@@ -1,6 +1,7 @@
 package com.app.mrds.feature.detail.di
 
 import com.app.mrds.feature.detail.presentation.DetailViewModel
+import com.app.mrds.feature.detail.presentation.DownloadedMediaViewerViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
@@ -16,6 +17,16 @@ internal val detailModule = module {
             initialTitle = initialTitle,
             initialCoverUrl = initialCoverUrl,
             openCommentsInitially = openComments,
+            archiveFileSystem = get(),
+        )
+    }
+    viewModel { (postId: String, mediaId: String, isVideo: Boolean) ->
+        DownloadedMediaViewerViewModel(
+            downloadRepository = get(),
+            archiveFileSystem = get(),
+            postId = postId,
+            mediaId = mediaId,
+            isVideo = isVideo,
         )
     }
 }

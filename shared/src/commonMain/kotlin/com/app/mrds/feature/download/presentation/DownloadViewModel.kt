@@ -60,6 +60,9 @@ internal class DownloadViewModel(
             is DownloadUiAction.OpenPost -> sendEffect(
                 DownloadUiEffect.NavigateToDetail(action.postId, action.title),
             )
+            is DownloadUiAction.OpenMedia -> sendEffect(
+                DownloadUiEffect.NavigateToMedia(action.postId, action.mediaId, action.isVideo),
+            )
             is DownloadUiAction.DeleteArchive -> launchGuarded(onError = ::emitError) {
                 downloadRepository.deleteArchive(action.postId)
                 sendEffect(DownloadUiEffect.ShowMessage("已删除整帖归档"))
