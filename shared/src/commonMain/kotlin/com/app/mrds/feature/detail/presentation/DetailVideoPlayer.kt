@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.dp
 import com.app.mrds.core.model.DownloadKind
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.model.PostBlock
-import com.app.mrds.core.ui.component.MrdsVideoPlayerBox
-import com.app.mrds.core.ui.component.VideoDownloadControl
-import com.app.mrds.core.ui.component.VideoPlaybackConnection
+import com.app.mrds.core.ui.component.media.VideoPlayerBox
+import com.app.mrds.core.ui.component.media.VideoDownloadControl
+import com.app.mrds.core.ui.component.media.VideoPlaybackConnection
 import com.app.mrds.core.ui.icon.AppIcons
 import org.openani.mediamp.MediampPlayer
 
@@ -66,7 +66,7 @@ internal fun DetailVideoBlock(
                 Text("正在全屏播放", color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
-        player != null -> MrdsVideoPlayerBox(
+        player != null -> VideoPlayerBox(
             player = player,
             showRestartHint = session.showRestartHint,
             downloadTask = downloadTask,

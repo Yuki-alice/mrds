@@ -1,0 +1,248 @@
+package com.app.mrds.core.ui.component.media
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.app.mrds.core.model.DownloadState
+import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlinx.coroutines.delay
+import org.openani.mediamp.MediaStatus
+import org.openani.mediamp.MediampPlayer
+import org.openani.mediamp.PlayerState
+import org.openani.mediamp.compose.MediampPlayerSurface
+import org.openani.mediamp.features.PlaybackSpeed
+import org.openani.mediamp.isLoadingOrBuffering
+import org.openani.mediamp.togglePlayWhenReady
+import kotlin.math.abs
+
+@Composable
+internal fun VideoPlayerFullscreenDialog(
+    player: MediampPlayer,
+    title: String,
+    downloadTask: DownloadTask?,
+    onExitFullscreen: () -> Unit,
+    onDownload: () -> Unit,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    onSaveCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onExitFullscreen,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
+        VideoPlayerFullscreenContent(
+                player = player,
+                title = title,
+                downloadTask = downloadTask,
+                onExitFullscreen = onExitFullscreen,
+                onDownload = onDownload,
+                onRetry = onRetry,
+                onClose = onClose,
+                onSaveCheckpoint = onSaveCheckpoint,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun VideoPlayerFullscreenContent(
+    player: MediampPlayer,
+    title: String,
+    downloadTask: DownloadTask?,
+    onExitFullscreen: () -> Unit,
+    onDownload: () -> Unit,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    onSaveCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
+    showTopBar: Boolean = true,
+) {
+    val playerState by player.state.collectAsState()
+    val properties by player.mediaProperties.collectAsState()
+    val position by player.currentPositionMillis.collectAsState()
+    val durationMs = properties?.durationMillis ?: 0L
+    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsEpoch by remember { mutableStateOf(0) }
+    var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
+    var dragStartMs by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(controlsEpoch, playerState.playWhenReady, playerState.mediaStatus) {
+        if (controlsVisible && playerState.playWhenReady && playerState.mediaStatus == MediaStatus.Ready) {
+            delay(3_000)
+            controlsVisible = false
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        if (controlsVisible) {
+                            controlsVisible = false
+                        } else {
+                            controlsVisible = true
+                            controlsEpoch += 1
+                        }
+                    },
+                    onDoubleTap = {
+                        player.togglePlayWhenReady()
+                        controlsVisible = true
+                        controlsEpoch += 1
+                    },
+                )
+            }
+            .pointerInput(durationMs) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragStartMs = player.currentPositionMillis.value
+                        controlsVisible = true
+                        controlsEpoch += 1
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        if (durationMs > 0L) {
+                            val next = (seekPreviewMs ?: dragStartMs) + (dragAmount * durationMs / size.width).toLong()
+                            seekPreviewMs = next.coerceIn(0L, durationMs)
+                        }
+                    },
+                    onDragEnd = {
+                        seekPreviewMs?.let { player.seekTo(it) }
+                        seekPreviewMs = null
+                    },
+                    onDragCancel = { seekPreviewMs = null },
+                )
+            },
+    ) {
+        MediampPlayerSurface(mediampPlayer = player, modifier = Modifier.fillMaxSize())
+        VideoPlayerStatusOverlay(
+            state = playerState,
+            onRetry = onRetry,
+            onReplay = {
+                player.seekTo(0L)
+                player.play()
+            },
+        )
+        if (controlsVisible) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.7f)),
+                    ),
+                ),
+            )
+            if (showTopBar) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onExitFullscreen) {
+                        Icon(AppIcons.ArrowBack, contentDescription = "退出全屏", tint = Color.White)
+                    }
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        maxLines = 1,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            if (playerState.mediaStatus == MediaStatus.Ready) {
+                                onSaveCheckpoint(player.currentPositionMillis.value, false)
+                            }
+                            onClose()
+                        },
+                    ) {
+                        Icon(AppIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
+                    }
+                }
+            }
+            if (!playerState.playWhenReady && playerState.mediaStatus == MediaStatus.Ready) {
+                IconButton(
+                    onClick = {
+                        player.togglePlayWhenReady()
+                        controlsEpoch += 1
+                    },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                        .size(72.dp),
+                ) {
+                    Icon(AppIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(44.dp))
+                }
+            }
+            VideoControlBar(
+                player = player,
+                state = playerState,
+                positionMs = position,
+                durationMs = durationMs,
+                isFullscreen = true,
+                downloadTask = downloadTask,
+                onToggleFullscreen = onExitFullscreen,
+                onDownload = onDownload,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                showDownload = downloadTask != null,
+            )
+        }
+        seekPreviewMs?.let { preview ->
+            Surface(
+                modifier = Modifier.align(Alignment.Center),
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.65f),
+            ) {
+                Text(
+                    text = "${formatDurationMs(preview)} / ${formatDurationMs(durationMs)}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}

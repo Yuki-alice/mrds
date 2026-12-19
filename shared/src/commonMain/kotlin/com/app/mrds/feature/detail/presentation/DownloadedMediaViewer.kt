@@ -26,10 +26,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.mrds.core.media.ArticleImageLoader
-import com.app.mrds.core.ui.component.GalleryImage
-import com.app.mrds.core.ui.component.MediaGalleryViewer
-import com.app.mrds.core.ui.component.MrdsVideoPlayerFullscreenContent
-import com.app.mrds.core.ui.component.VideoPlaybackConnection
+import com.app.mrds.core.ui.component.media.GalleryImage
+import com.app.mrds.core.ui.component.media.MediaGalleryViewer
+import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenContent
+import com.app.mrds.core.ui.component.media.VideoPlaybackConnection
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
@@ -139,7 +139,7 @@ private fun DownloadedVideoViewer(
         onCheckpoint = { _, _ -> },
         onClearCheckpoint = {},
     )
-    MrdsVideoPlayerFullscreenContent(
+    VideoPlayerFullscreenContent(
         player = player,
         title = state.title,
         downloadTask = null,

@@ -1,4 +1,4 @@
-package com.app.mrds.core.ui.component
+package com.app.mrds.core.ui.component.media
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

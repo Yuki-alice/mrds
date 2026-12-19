@@ -1,4 +1,4 @@
-package com.app.mrds.core.ui.component
+package com.app.mrds.core.ui.component.media
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.ui.component.ArticleZoomImage
+import com.app.mrds.core.ui.component.rememberArticleZoomState
 import com.app.mrds.core.ui.icon.AppIcons
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import io.github.vinceglb.filekit.PlatformFile
