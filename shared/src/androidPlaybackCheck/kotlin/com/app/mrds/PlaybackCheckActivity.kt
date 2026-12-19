@@ -23,7 +23,7 @@ import com.app.mrds.core.database.AppDatabase
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
-import com.app.mrds.core.ui.theme.MrdsTheme
+import com.app.mrds.core.ui.theme.AppTheme
 import kotlinx.coroutines.*
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.compose.MediampPlayerSurface
@@ -45,7 +45,7 @@ class PlaybackCheckActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val offline = intent.getBooleanExtra("offline", false)
         setContent {
-            MrdsTheme {
+            AppTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("火箭发射  ·  8316", style = MaterialTheme.typography.headlineSmall)

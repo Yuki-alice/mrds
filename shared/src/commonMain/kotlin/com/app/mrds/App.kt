@@ -6,7 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.LocalPlatformContext
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.AppPreferences
-import com.app.mrds.core.ui.theme.MrdsTheme
+import com.app.mrds.core.ui.theme.AppTheme
 import com.app.mrds.di.DatabaseBuilder
 import com.app.mrds.di.appModule
 import com.app.mrds.navigation.AppNavigation
@@ -16,7 +16,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.koinConfiguration
 
 @Composable
-internal fun MrdsApp(
+internal fun AppRoot(
     databaseBuilder: DatabaseBuilder,
     platformModule: Module,
 ) {
@@ -30,7 +30,7 @@ internal fun MrdsApp(
         val preferences by preferencesRepository.getPreferencesStream()
             .collectAsStateWithLifecycle(initialValue = AppPreferences())
 
-        MrdsTheme(
+        AppTheme(
             themeMode = preferences.themeMode,
             amoledBlack = preferences.amoledBlack,
             dynamicColor = preferences.dynamicColor,

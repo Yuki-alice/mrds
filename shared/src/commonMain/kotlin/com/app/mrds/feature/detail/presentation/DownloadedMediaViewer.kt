@@ -30,8 +30,8 @@ import com.app.mrds.core.ui.component.GalleryImage
 import com.app.mrds.core.ui.component.MediaGalleryViewer
 import com.app.mrds.core.ui.component.MrdsVideoPlayerFullscreenContent
 import com.app.mrds.core.ui.component.VideoPlaybackConnection
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -99,13 +99,13 @@ internal fun DownloadedMediaViewerScreen(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .background(MrdsThemeExtras.semantic.mediaScrim)
+                    .background(ThemeExtras.semantic.mediaScrim)
                     .statusBarsPadding()
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(MrdsIcons.ArrowBack, contentDescription = "返回", tint = Color.White)
+                    Icon(AppIcons.ArrowBack, contentDescription = "返回", tint = Color.White)
                 }
                 if (state.title.isNotBlank()) {
                     Text(

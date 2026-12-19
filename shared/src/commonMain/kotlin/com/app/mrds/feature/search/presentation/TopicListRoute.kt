@@ -29,10 +29,10 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.TopicKind
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.CompactPostRow
-import com.app.mrds.core.ui.component.MrdsEmptyState
-import com.app.mrds.core.ui.component.MrdsErrorState
+import com.app.mrds.core.ui.component.EmptyState
+import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.PostListSkeleton
-import com.app.mrds.core.ui.icon.MrdsIcons
+import com.app.mrds.core.ui.icon.AppIcons
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -67,7 +67,7 @@ internal fun TopicListRoute(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(MrdsIcons.ArrowBack, contentDescription = "返回")
+                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = { Text(title.ifBlank { slug }) },
@@ -81,11 +81,11 @@ internal fun TopicListRoute(
         ) {
             when {
                 isLoading && items.isEmpty() -> PostListSkeleton()
-                errorMessage != null && items.isEmpty() -> MrdsErrorState(
+                errorMessage != null && items.isEmpty() -> ErrorState(
                     message = errorMessage.orEmpty(),
                     onRetry = ::reload,
                 )
-                items.isEmpty() -> MrdsEmptyState(
+                items.isEmpty() -> EmptyState(
                     title = "暂无内容",
                     actionLabel = "刷新",
                     onAction = ::reload,

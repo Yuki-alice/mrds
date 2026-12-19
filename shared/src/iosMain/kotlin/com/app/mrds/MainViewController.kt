@@ -29,4 +29,4 @@ private val iosDatabaseBuilder = DatabaseBuilder {
 
 private val iosPlatform = iosPlatformModule(iosSupportPath)
 
-fun MainViewController() = ComposeUIViewController { MrdsApp(iosDatabaseBuilder, iosPlatform) }
+fun MainViewController() = ComposeUIViewController { AppRoot(iosDatabaseBuilder, iosPlatform) }

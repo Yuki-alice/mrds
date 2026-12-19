@@ -48,7 +48,7 @@ import com.app.mrds.core.media.ArticleDownloadStore
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
-import com.app.mrds.core.ui.theme.MrdsTheme
+import com.app.mrds.core.ui.theme.AppTheme
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -107,7 +107,7 @@ class DownloadCheckActivity : ComponentActivity() {
         var onExportArchive: () -> Unit = {}
 
         setContent {
-            MrdsTheme {
+            AppTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.safeDrawingPadding().padding(20.dp),

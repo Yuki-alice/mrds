@@ -32,11 +32,11 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.CommentList
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostDetail
-import com.app.mrds.core.ui.adaptive.MrdsAdaptiveNavShell
-import com.app.mrds.core.ui.adaptive.MrdsTopDestination
-import com.app.mrds.core.ui.adaptive.MrdsWidthBucket
-import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
-import com.app.mrds.core.ui.theme.MrdsTheme
+import com.app.mrds.core.ui.adaptive.AdaptiveNavShell
+import com.app.mrds.core.ui.adaptive.TopDestination
+import com.app.mrds.core.ui.adaptive.WidthBucket
+import com.app.mrds.core.ui.adaptive.WindowLayout
+import com.app.mrds.core.ui.theme.AppTheme
 import com.app.mrds.feature.detail.navigation.PostDetailRoute
 import com.app.mrds.feature.detail.presentation.DetailScreen
 import com.app.mrds.feature.detail.presentation.DetailUiState
@@ -67,13 +67,13 @@ class NavigationRetentionTest {
             val owner = object : ViewModelStoreOwner {
                 override val viewModelStore = ViewModelStore()
             }
-            var tab by mutableStateOf(MrdsTopDestination.FEED)
+            var tab by mutableStateOf(TopDestination.FEED)
             var wide by mutableStateOf(false)
             val feed = mutableStateListOf<NavKey>(FeedRoute)
             val stacks = mapOf(
-                MrdsTopDestination.FEED to feed,
-                MrdsTopDestination.DOWNLOAD to listOf(DownloadRoute),
-                MrdsTopDestination.PROFILE to listOf(ProfileRoute),
+                TopDestination.FEED to feed,
+                TopDestination.DOWNLOAD to listOf(DownloadRoute),
+                TopDestination.PROFILE to listOf(ProfileRoute),
             )
             val repository = FakeFeedContentRepository()
             val created = mutableListOf<NavKey>()
@@ -105,9 +105,9 @@ class NavigationRetentionTest {
                             }
                         }
                     }.getValue(tab)
-                    val split = wide && tab == MrdsTopDestination.FEED && feed.size == 2
-                    MrdsAdaptiveNavShell(
-                        layout = MrdsWindowLayout(if (wide) MrdsWidthBucket.EXPANDED else MrdsWidthBucket.COMPACT),
+                    val split = wide && tab == TopDestination.FEED && feed.size == 2
+                    AdaptiveNavShell(
+                        layout = WindowLayout(if (wide) WidthBucket.EXPANDED else WidthBucket.COMPACT),
                         currentDestination = tab,
                         showPrimaryNavigation = entries.size == 1 || split,
                         floatingNavBar = false,
@@ -134,11 +134,11 @@ class NavigationRetentionTest {
                 render()
                 grid.scrollToItem(24, 11)
                 render()
-                tab = MrdsTopDestination.DOWNLOAD
+                tab = TopDestination.DOWNLOAD
                 render()
-                tab = MrdsTopDestination.PROFILE
+                tab = TopDestination.PROFILE
                 render()
-                tab = MrdsTopDestination.FEED
+                tab = TopDestination.FEED
                 render()
                 assertEquals(24, grid.firstVisibleItemIndex)
                 assertEquals(11, grid.firstVisibleItemScrollOffset)
@@ -148,9 +148,9 @@ class NavigationRetentionTest {
                 wide = true
                 render()
                 assertEquals(24, grid.firstVisibleItemIndex)
-                tab = MrdsTopDestination.DOWNLOAD
+                tab = TopDestination.DOWNLOAD
                 render()
-                tab = MrdsTopDestination.FEED
+                tab = TopDestination.FEED
                 render()
                 assertEquals(24, grid.firstVisibleItemIndex)
                 wide = false
@@ -174,7 +174,7 @@ class NavigationRetentionTest {
             val owner = object : ViewModelStoreOwner {
                 override val viewModelStore = ViewModelStore()
             }
-            var bucket by mutableStateOf(MrdsWidthBucket.COMPACT)
+            var bucket by mutableStateOf(WidthBucket.COMPACT)
             var showPrimaryNavigation by mutableStateOf(true)
             var floatingNavBar by mutableStateOf(false)
             val repository = FakeFeedContentRepository()
@@ -183,7 +183,7 @@ class NavigationRetentionTest {
             val scene = ImageComposeScene(900, 480, coroutineContext = Dispatchers.Main) {
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                     val entries = rememberTabEntries(
-                        MrdsTopDestination.FEED,
+                        TopDestination.FEED,
                         listOf<NavKey>(FeedRoute),
                     ) { key ->
                         NavEntry(key) {
@@ -195,14 +195,14 @@ class NavigationRetentionTest {
                                 )
                             }
                             grid = rememberLazyGridState()
-                            LazyVerticalGrid(GridCells.Fixed(if (bucket == MrdsWidthBucket.COMPACT) 1 else 2), state = grid) {
+                            LazyVerticalGrid(GridCells.Fixed(if (bucket == WidthBucket.COMPACT) 1 else 2), state = grid) {
                                 items(100) { Box(Modifier.height(48.dp)) }
                             }
                         }
                     }
-                    MrdsAdaptiveNavShell(
-                        layout = MrdsWindowLayout(bucket),
-                        currentDestination = MrdsTopDestination.FEED,
+                    AdaptiveNavShell(
+                        layout = WindowLayout(bucket),
+                        currentDestination = TopDestination.FEED,
                         showPrimaryNavigation = showPrimaryNavigation,
                         floatingNavBar = floatingNavBar,
                         downloadBadgeCount = 0,
@@ -225,12 +225,12 @@ class NavigationRetentionTest {
                 grid.scrollToItem(18, 9)
                 render()
                 // Mimics Desktop startup resize COMPACT (0dp) -> MEDIUM / EXPANDED (800dp+)
-                bucket = MrdsWidthBucket.MEDIUM
+                bucket = WidthBucket.MEDIUM
                 render()
-                bucket = MrdsWidthBucket.EXPANDED
+                bucket = WidthBucket.EXPANDED
                 render()
                 // Switch back to COMPACT and toggle floating pill bar & hidden primary nav
-                bucket = MrdsWidthBucket.COMPACT
+                bucket = WidthBucket.COMPACT
                 render()
                 floatingNavBar = true
                 render()
@@ -279,18 +279,18 @@ class NavigationRetentionTest {
             )
             try {
                 for ((width, bucket) in listOf(
-                    320 to MrdsWidthBucket.COMPACT,
-                    360 to MrdsWidthBucket.COMPACT,
-                    960 to MrdsWidthBucket.EXPANDED,
+                    320 to WidthBucket.COMPACT,
+                    360 to WidthBucket.COMPACT,
+                    960 to WidthBucket.EXPANDED,
                 )) {
                     val scene = ImageComposeScene(width, 680, coroutineContext = Dispatchers.Main) {
-                        MrdsTheme {
+                        AppTheme {
                             val listState = rememberLazyListState()
                             val snackbar = remember { SnackbarHostState() }
                             DetailScreen(
                                 listState = listState,
                                 state = state,
-                                windowLayout = MrdsWindowLayout(bucket),
+                                windowLayout = WindowLayout(bucket),
                                 imageLoader = imageLoader,
                                 snackbarHostState = snackbar,
                                 selectVideoUrl = { "" },

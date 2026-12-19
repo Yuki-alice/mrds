@@ -45,11 +45,11 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.CompactPostRow
-import com.app.mrds.core.ui.component.MrdsEmptyState
-import com.app.mrds.core.ui.component.MrdsErrorState
+import com.app.mrds.core.ui.component.EmptyState
+import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.PostListSkeleton
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -104,7 +104,7 @@ internal fun SearchScreen(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = { onAction(SearchUiAction.NavigateBack) }) {
-                        Icon(MrdsIcons.ArrowBack, contentDescription = "返回")
+                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = {
@@ -120,11 +120,11 @@ internal fun SearchScreen(
                         trailingIcon = {
                             if (state.query.isNotEmpty()) {
                                 IconButton(onClick = { onAction(SearchUiAction.QueryChanged("")) }) {
-                                    Icon(MrdsIcons.Close, contentDescription = "清除")
+                                    Icon(AppIcons.Close, contentDescription = "清除")
                                 }
                             } else {
                                 IconButton(onClick = { onAction(SearchUiAction.SubmitSearch) }) {
-                                    Icon(MrdsIcons.Search, contentDescription = "搜索")
+                                    Icon(AppIcons.Search, contentDescription = "搜索")
                                 }
                             }
                         },
@@ -160,7 +160,7 @@ internal fun SearchScreen(
                 }
                 HorizontalDivider(
                     thickness = 0.5.dp,
-                    color = MrdsThemeExtras.semantic.hairlineDivider,
+                    color = ThemeExtras.semantic.hairlineDivider,
                 )
             }
 
@@ -199,7 +199,7 @@ internal fun SearchScreen(
                                                 modifier = Modifier.size(18.dp),
                                             ) {
                                                 Icon(
-                                                    MrdsIcons.Close,
+                                                    AppIcons.Close,
                                                     contentDescription = "删除",
                                                     modifier = Modifier.size(14.dp),
                                                 )
@@ -209,25 +209,25 @@ internal fun SearchScreen(
                                 }
                             }
                         } else {
-                            MrdsEmptyState(
+                            EmptyState(
                                 title = "输入关键词或选择分类筛选",
                                 subtitle = "支持按标题、标签、作者实时检索在线内容",
-                                icon = MrdsIcons.Search,
+                                icon = AppIcons.Search,
                             )
                         }
                     }
                 }
                 state.errorMessage != null -> {
-                    MrdsErrorState(
+                    ErrorState(
                         message = state.errorMessage,
                         onRetry = { onAction(SearchUiAction.SubmitSearch) },
                     )
                 }
                 state.results.isEmpty() -> {
-                    MrdsEmptyState(
+                    EmptyState(
                         title = "没有找到匹配内容",
                         subtitle = "尝试更换关键词或清除分类过滤",
-                        icon = MrdsIcons.Search,
+                        icon = AppIcons.Search,
                     )
                 }
                 else -> {

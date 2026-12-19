@@ -46,7 +46,7 @@ import com.app.mrds.core.parser.ListParser
 import com.app.mrds.core.parser.PageParsers
 import com.app.mrds.core.ui.component.ArticleZoomImage
 import com.app.mrds.core.ui.component.rememberArticleZoomState
-import com.app.mrds.core.ui.theme.MrdsTheme
+import com.app.mrds.core.ui.theme.AppTheme
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +85,7 @@ class StageACheckActivity : ComponentActivity() {
         var onExportTallImage: () -> Unit = {}
 
         setContent {
-            MrdsTheme {
+            AppTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.safeDrawingPadding().padding(16.dp),

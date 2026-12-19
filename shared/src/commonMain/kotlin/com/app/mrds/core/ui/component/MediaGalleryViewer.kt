@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.app.mrds.core.media.ArticleImageLoader
-import com.app.mrds.core.ui.icon.MrdsIcons
+import com.app.mrds.core.ui.icon.AppIcons
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.readBytes
@@ -75,7 +75,7 @@ internal fun MediaGalleryViewer(
                 onClick = onClose,
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
             ) {
-                Icon(MrdsIcons.Close, contentDescription = "关闭图片", tint = Color.White)
+                Icon(AppIcons.Close, contentDescription = "关闭图片", tint = Color.White)
             }
         }
         if (images.size > 1) {
@@ -93,7 +93,7 @@ internal fun MediaGalleryViewer(
                         }
                     },
                 ) {
-                    Icon(MrdsIcons.ArrowBack, contentDescription = "上一张", tint = Color.White)
+                    Icon(AppIcons.ArrowBack, contentDescription = "上一张", tint = Color.White)
                 }
                 Text(
                     text = "${pagerState.currentPage + 1} / ${images.size}",
@@ -108,7 +108,7 @@ internal fun MediaGalleryViewer(
                         }
                     },
                 ) {
-                    Icon(MrdsIcons.ChevronRight, contentDescription = "下一张", tint = Color.White)
+                    Icon(AppIcons.ChevronRight, contentDescription = "下一张", tint = Color.White)
                 }
             }
         }

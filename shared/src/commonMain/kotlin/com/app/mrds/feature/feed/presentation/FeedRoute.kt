@@ -8,14 +8,14 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.mvi.CollectEffect
-import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
+import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 internal fun FeedRoute(
-    windowLayout: MrdsWindowLayout,
+    windowLayout: WindowLayout,
     hasSideDetailOpen: Boolean,
     onNavigateToSearch: () -> Unit,
     onNavigateToDetail: (postId: String, title: String, coverUrl: String?) -> Unit,

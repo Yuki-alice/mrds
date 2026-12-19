@@ -50,18 +50,18 @@ import com.app.mrds.core.model.PreferredVideoQuality
 import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.model.VideoResumeMode
 import com.app.mrds.core.mvi.CollectEffect
-import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
+import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.formatBytes
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.feature.settings.navigation.SettingsSection
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
 internal fun SettingsRoute(
-    windowLayout: MrdsWindowLayout,
+    windowLayout: WindowLayout,
     initialSection: SettingsSection,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -121,7 +121,7 @@ internal fun SettingsScreen(
                             }
                         },
                     ) {
-                        Icon(MrdsIcons.ArrowBack, contentDescription = "返回")
+                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = { Text(topBarTitle) },
@@ -148,7 +148,7 @@ internal fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(0.5.dp),
-                    color = MrdsThemeExtras.semantic.hairlineDivider,
+                    color = ThemeExtras.semantic.hairlineDivider,
                 )
                 Box(
                     modifier = Modifier
@@ -222,7 +222,7 @@ private fun SettingsSectionList(
                     headlineContent = { Text(section.label) },
                     trailingContent = {
                         if (!highlightSelection) {
-                            Icon(MrdsIcons.ChevronRight, contentDescription = null)
+                            Icon(AppIcons.ChevronRight, contentDescription = null)
                         }
                     },
                 )

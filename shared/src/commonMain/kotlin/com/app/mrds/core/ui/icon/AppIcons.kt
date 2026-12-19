@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /** Lightweight inline Material-style 24dp vector icons to keep commonMain dependency-free. */
-internal object MrdsIcons {
+internal object AppIcons {
     val Home: ImageVector by lazy {
         icon("Home") {
             moveTo(10f, 20f); verticalLineToRelative(-6f); horizontalLineToRelative(4f); verticalLineToRelative(6f)

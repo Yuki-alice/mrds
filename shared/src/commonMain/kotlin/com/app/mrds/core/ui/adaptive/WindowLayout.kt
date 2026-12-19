@@ -32,9 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
-import com.app.mrds.core.ui.icon.MrdsIcons
+import com.app.mrds.core.ui.icon.AppIcons
 
-internal enum class MrdsWidthBucket {
+internal enum class WidthBucket {
     COMPACT,
     MEDIUM,
     EXPANDED,
@@ -42,37 +42,37 @@ internal enum class MrdsWidthBucket {
 }
 
 @Immutable
-internal data class MrdsWindowLayout(
-    val widthBucket: MrdsWidthBucket,
+internal data class WindowLayout(
+    val widthBucket: WidthBucket,
 ) {
-    val isCompactWidth: Boolean get() = widthBucket == MrdsWidthBucket.COMPACT
-    val showNavigationRail: Boolean get() = widthBucket != MrdsWidthBucket.COMPACT
+    val isCompactWidth: Boolean get() = widthBucket == WidthBucket.COMPACT
+    val showNavigationRail: Boolean get() = widthBucket != WidthBucket.COMPACT
     val supportsTwoPaneDetail: Boolean
-        get() = widthBucket == MrdsWidthBucket.EXPANDED || widthBucket == MrdsWidthBucket.LARGE
+        get() = widthBucket == WidthBucket.EXPANDED || widthBucket == WidthBucket.LARGE
 }
 
 @Composable
-internal fun rememberMrdsWindowLayout(): MrdsWindowLayout {
+internal fun rememberWindowLayout(): WindowLayout {
     val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val bucket = when {
         windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND) ->
-            MrdsWidthBucket.LARGE
+            WidthBucket.LARGE
         windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ->
-            MrdsWidthBucket.EXPANDED
+            WidthBucket.EXPANDED
         windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
-            MrdsWidthBucket.MEDIUM
-        else -> MrdsWidthBucket.COMPACT
+            WidthBucket.MEDIUM
+        else -> WidthBucket.COMPACT
     }
-    return MrdsWindowLayout(widthBucket = bucket)
+    return WindowLayout(widthBucket = bucket)
 }
 
-internal enum class MrdsTopDestination(
+internal enum class TopDestination(
     val label: String,
     val icon: ImageVector,
 ) {
-    FEED("首页", MrdsIcons.Home),
-    DOWNLOAD("下载", MrdsIcons.Download),
-    PROFILE("我的", MrdsIcons.Person),
+    FEED("首页", AppIcons.Home),
+    DOWNLOAD("下载", AppIcons.Download),
+    PROFILE("我的", AppIcons.Person),
 }
 
 /**
@@ -82,13 +82,13 @@ internal enum class MrdsTopDestination(
  * - Secondary destinations ALWAYS hide primary bottom nav and left rail on both narrow and wide screens.
  */
 @Composable
-internal fun MrdsAdaptiveNavShell(
-    layout: MrdsWindowLayout,
-    currentDestination: MrdsTopDestination,
+internal fun AdaptiveNavShell(
+    layout: WindowLayout,
+    currentDestination: TopDestination,
     showPrimaryNavigation: Boolean,
     floatingNavBar: Boolean,
     downloadBadgeCount: Int,
-    onSelectDestination: (MrdsTopDestination) -> Unit,
+    onSelectDestination: (TopDestination) -> Unit,
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {
     val showRail = showPrimaryNavigation && layout.showNavigationRail
@@ -108,14 +108,14 @@ internal fun MrdsAdaptiveNavShell(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Spacer(modifier = Modifier.weight(0.25f))
-                    MrdsTopDestination.entries.forEach { destination ->
+                    TopDestination.entries.forEach { destination ->
                         NavigationRailItem(
                             selected = currentDestination == destination,
                             onClick = { onSelectDestination(destination) },
                             icon = {
                                 DestinationIcon(
                                     destination = destination,
-                                    badgeCount = if (destination == MrdsTopDestination.DOWNLOAD) downloadBadgeCount else 0,
+                                    badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
                                 )
                             },
                             label = { Text(destination.label) },
@@ -151,14 +151,14 @@ internal fun MrdsAdaptiveNavShell(
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        MrdsTopDestination.entries.forEach { destination ->
+                        TopDestination.entries.forEach { destination ->
                             NavigationBarItem(
                                 selected = currentDestination == destination,
                                 onClick = { onSelectDestination(destination) },
                                 icon = {
                                     DestinationIcon(
                                         destination = destination,
-                                        badgeCount = if (destination == MrdsTopDestination.DOWNLOAD) downloadBadgeCount else 0,
+                                        badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
                                     )
                                 },
                                 label = { Text(destination.label) },
@@ -173,9 +173,9 @@ internal fun MrdsAdaptiveNavShell(
 
 @Composable
 private fun FloatingPillNavigationBar(
-    currentDestination: MrdsTopDestination,
+    currentDestination: TopDestination,
     downloadBadgeCount: Int,
-    onSelectDestination: (MrdsTopDestination) -> Unit,
+    onSelectDestination: (TopDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -190,7 +190,7 @@ private fun FloatingPillNavigationBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MrdsTopDestination.entries.forEach { destination ->
+            TopDestination.entries.forEach { destination ->
                 val selected = currentDestination == destination
                 Surface(
                     onClick = { onSelectDestination(destination) },
@@ -208,7 +208,7 @@ private fun FloatingPillNavigationBar(
                     ) {
                         DestinationIcon(
                             destination = destination,
-                            badgeCount = if (destination == MrdsTopDestination.DOWNLOAD) downloadBadgeCount else 0,
+                            badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
                             tint = if (selected) {
                                 MaterialTheme.colorScheme.onSecondaryContainer
                             } else {
@@ -231,7 +231,7 @@ private fun FloatingPillNavigationBar(
 
 @Composable
 private fun DestinationIcon(
-    destination: MrdsTopDestination,
+    destination: TopDestination,
     badgeCount: Int,
     tint: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
 ) {

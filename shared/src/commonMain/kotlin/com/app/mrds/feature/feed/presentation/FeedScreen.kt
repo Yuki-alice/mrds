@@ -62,12 +62,12 @@ import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.component.CompactPostRow
 import com.app.mrds.core.ui.component.LargePostCard
-import com.app.mrds.core.ui.component.MrdsEmptyState
-import com.app.mrds.core.ui.component.MrdsErrorState
-import com.app.mrds.core.ui.component.MrdsOfflineState
+import com.app.mrds.core.ui.component.EmptyState
+import com.app.mrds.core.ui.component.ErrorState
+import com.app.mrds.core.ui.component.OfflineState
 import com.app.mrds.core.ui.component.PostListSkeleton
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -139,12 +139,12 @@ internal fun FeedScreen(
                     }
                     state.blockingErrorMessage != null && state.items.isEmpty() -> {
                         if (state.isOffline) {
-                            MrdsOfflineState(
+                            OfflineState(
                                 onRetry = { onAction(FeedUiAction.Refresh) },
                                 onOpenDownloads = { onAction(FeedUiAction.OpenDownloads) },
                             )
                         } else {
-                            MrdsErrorState(
+                            ErrorState(
                                 message = state.blockingErrorMessage,
                                 onRetry = { onAction(FeedUiAction.Refresh) },
                                 secondaryActionLabel = if (state.archivedCount > 0) "查看已下载" else null,
@@ -157,7 +157,7 @@ internal fun FeedScreen(
                         }
                     }
                     state.items.isEmpty() -> {
-                        MrdsEmptyState(
+                        EmptyState(
                             title = "当前分类暂无内容",
                             subtitle = "试试下拉刷新或切换其他分类频道",
                             actionLabel = if (state.selectedCategorySlug != null) "回到全部" else "刷新",
@@ -274,7 +274,7 @@ private fun FeedStickyHeader(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = MrdsIcons.Search,
+                                imageVector = AppIcons.Search,
                                 contentDescription = "搜索",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -289,9 +289,9 @@ private fun FeedStickyHeader(
                     IconButton(onClick = onToggleCardMode) {
                         Icon(
                             imageVector = if (cardMode == FeedCardMode.COMPACT) {
-                                MrdsIcons.ViewAgenda
+                                AppIcons.ViewAgenda
                             } else {
-                                MrdsIcons.ViewList
+                                AppIcons.ViewList
                             },
                             contentDescription = if (cardMode == FeedCardMode.COMPACT) "切换大图卡片" else "切换紧凑列表",
                         )
@@ -339,7 +339,7 @@ private fun FeedStickyHeader(
             }
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MrdsThemeExtras.semantic.hairlineDivider,
+                color = ThemeExtras.semantic.hairlineDivider,
             )
         }
     }
@@ -352,7 +352,7 @@ private fun OfflineQuickBanner(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MrdsThemeExtras.semantic.warningContainer,
+        color = ThemeExtras.semantic.warningContainer,
     ) {
         Row(
             modifier = Modifier
@@ -366,15 +366,15 @@ private fun OfflineQuickBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = MrdsIcons.WifiOff,
+                    imageVector = AppIcons.WifiOff,
                     contentDescription = null,
-                    tint = MrdsThemeExtras.semantic.warningContent,
+                    tint = ThemeExtras.semantic.warningContent,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = if (archivedCount > 0) "离线中 · 本地已有 $archivedCount 篇归档" else "当前处于离线状态",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MrdsThemeExtras.semantic.warningContent,
+                    color = ThemeExtras.semantic.warningContent,
                 )
             }
             FilledTonalButton(onClick = onOpenDownloads) {

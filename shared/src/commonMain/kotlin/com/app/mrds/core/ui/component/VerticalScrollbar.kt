@@ -62,7 +62,7 @@ private fun rememberScrollbarMetrics(listState: LazyListState): ScrollbarMetrics
  * 独立 leaf 组件，只有它自己读 layoutInfo，不会让整个详情页随滚动重组。
  */
 @Composable
-internal fun MrdsVerticalScrollbar(
+internal fun VerticalScrollbar(
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {

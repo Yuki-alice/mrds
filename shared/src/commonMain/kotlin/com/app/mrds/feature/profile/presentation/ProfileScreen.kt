@@ -36,8 +36,8 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.component.PostCoverThumbnail
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -143,7 +143,7 @@ internal fun ProfileScreen(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ProfileEntryRow(
-                        icon = MrdsIcons.Bookmark,
+                        icon = AppIcons.Bookmark,
                         title = "我的收藏",
                         count = state.favoriteCount,
                         onClick = { onAction(ProfileUiAction.OpenFavorites) },
@@ -151,10 +151,10 @@ internal fun ProfileScreen(
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
-                        color = MrdsThemeExtras.semantic.hairlineDivider,
+                        color = ThemeExtras.semantic.hairlineDivider,
                     )
                     ProfileEntryRow(
-                        icon = MrdsIcons.Schedule,
+                        icon = AppIcons.Schedule,
                         title = "稍后看",
                         count = state.watchLaterCount,
                         onClick = { onAction(ProfileUiAction.OpenWatchLater) },
@@ -162,10 +162,10 @@ internal fun ProfileScreen(
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
-                        color = MrdsThemeExtras.semantic.hairlineDivider,
+                        color = ThemeExtras.semantic.hairlineDivider,
                     )
                     ProfileEntryRow(
-                        icon = MrdsIcons.History,
+                        icon = AppIcons.History,
                         title = "浏览历史",
                         count = state.historyCount,
                         onClick = { onAction(ProfileUiAction.OpenHistory) },
@@ -182,7 +182,7 @@ internal fun ProfileScreen(
                 tonalElevation = 1.dp,
             ) {
                 ProfileEntryRow(
-                    icon = MrdsIcons.Settings,
+                    icon = AppIcons.Settings,
                     title = "设置",
                     count = null,
                     onClick = { onAction(ProfileUiAction.OpenSettings) },
@@ -255,7 +255,7 @@ private fun ProfileEntryRow(
                     Spacer(modifier = Modifier.width(4.dp))
                 }
                 Icon(
-                    imageVector = MrdsIcons.ChevronRight,
+                    imageVector = AppIcons.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

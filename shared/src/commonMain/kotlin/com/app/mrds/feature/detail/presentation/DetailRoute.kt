@@ -10,7 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.TopicKind
 import com.app.mrds.core.mvi.CollectEffect
-import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
+import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -22,7 +22,7 @@ internal fun DetailRoute(
     initialTitle: String,
     initialCoverUrl: String?,
     openCommentsInitially: Boolean,
-    windowLayout: MrdsWindowLayout,
+    windowLayout: WindowLayout,
     onBack: () -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
     onOpenTopic: (TopicKind, slug: String, title: String) -> Unit,

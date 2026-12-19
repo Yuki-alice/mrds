@@ -18,7 +18,7 @@ import com.app.mrds.core.model.ThemeMode
 import kotlin.math.absoluteValue
 
 @Immutable
-internal data class MrdsSemanticColors(
+internal data class SemanticColors(
     val hotBadgeContainer: Color,
     val hotBadgeContent: Color,
     val offlineSuccessContainer: Color,
@@ -29,7 +29,7 @@ internal data class MrdsSemanticColors(
     val hairlineDivider: Color,
 )
 
-private val LightSemanticColors = MrdsSemanticColors(
+private val LightSemanticColors = SemanticColors(
     hotBadgeContainer = Color(0xFFFFEAE4),
     hotBadgeContent = Color(0xFFB33818),
     offlineSuccessContainer = Color(0xFFE3F3EA),
@@ -40,7 +40,7 @@ private val LightSemanticColors = MrdsSemanticColors(
     hairlineDivider = Color(0x14000000),
 )
 
-private val DarkSemanticColors = MrdsSemanticColors(
+private val DarkSemanticColors = SemanticColors(
     hotBadgeContainer = Color(0xFF4B2118),
     hotBadgeContent = Color(0xFFFFB5A0),
     offlineSuccessContainer = Color(0xFF163826),
@@ -51,13 +51,13 @@ private val DarkSemanticColors = MrdsSemanticColors(
     hairlineDivider = Color(0x1EFFFFFF),
 )
 
-internal val LocalMrdsSemanticColors = staticCompositionLocalOf { LightSemanticColors }
+internal val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
 
-internal object MrdsThemeExtras {
-    val semantic: MrdsSemanticColors
+internal object ThemeExtras {
+    val semantic: SemanticColors
         @Composable
         @ReadOnlyComposable
-        get() = LocalMrdsSemanticColors.current
+        get() = LocalSemanticColors.current
 }
 
 // Neutral content surfaces while keeping MD3 Expressive brand / dynamic accents on chrome.
@@ -196,7 +196,7 @@ internal fun tintColorSchemeForCover(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun MrdsTheme(
+internal fun AppTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     amoledBlack: Boolean = false,
     dynamicColor: Boolean = true,
@@ -220,7 +220,7 @@ internal fun MrdsTheme(
     )
     val semantic = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalMrdsSemanticColors provides semantic) {
+    CompositionLocalProvider(LocalSemanticColors provides semantic) {
         MaterialExpressiveTheme(
             colorScheme = resolvedScheme,
             motionScheme = MotionScheme.expressive(),

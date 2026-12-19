@@ -24,7 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.app.mrds.core.ui.icon.MrdsIcons
+import com.app.mrds.core.ui.icon.AppIcons
 
 @Composable
 internal fun PostListSkeleton(
@@ -81,10 +81,10 @@ internal fun PostListSkeleton(
 }
 
 @Composable
-internal fun MrdsEmptyState(
+internal fun EmptyState(
     title: String,
     subtitle: String? = null,
-    icon: ImageVector = MrdsIcons.Description,
+    icon: ImageVector = AppIcons.Description,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -100,7 +100,7 @@ internal fun MrdsEmptyState(
 }
 
 @Composable
-internal fun MrdsErrorState(
+internal fun ErrorState(
     message: String,
     onRetry: () -> Unit,
     secondaryActionLabel: String? = null,
@@ -108,7 +108,7 @@ internal fun MrdsErrorState(
     modifier: Modifier = Modifier,
 ) {
     StateMessageContainer(
-        icon = MrdsIcons.ErrorOutline,
+        icon = AppIcons.ErrorOutline,
         title = "加载失败",
         subtitle = message,
         primaryActionLabel = "重试",
@@ -120,14 +120,14 @@ internal fun MrdsErrorState(
 }
 
 @Composable
-internal fun MrdsOfflineState(
+internal fun OfflineState(
     subtitle: String = "当前处于离线状态，已下载的本地归档仍可正常打开与浏览",
     onRetry: () -> Unit,
     onOpenDownloads: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     StateMessageContainer(
-        icon = MrdsIcons.WifiOff,
+        icon = AppIcons.WifiOff,
         title = "网络连接不可用",
         subtitle = subtitle,
         primaryActionLabel = if (onOpenDownloads != null) "前往已下载" else "重试",

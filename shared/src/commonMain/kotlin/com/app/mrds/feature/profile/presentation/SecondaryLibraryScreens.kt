@@ -23,8 +23,8 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.component.CompactPostRow
-import com.app.mrds.core.ui.component.MrdsEmptyState
-import com.app.mrds.core.ui.icon.MrdsIcons
+import com.app.mrds.core.ui.component.EmptyState
+import com.app.mrds.core.ui.icon.AppIcons
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -109,7 +109,7 @@ private fun SecondaryLibraryHost(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(MrdsIcons.ArrowBack, contentDescription = "返回")
+                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = { Text(title) },
@@ -124,7 +124,7 @@ private fun SecondaryLibraryHost(
         },
     ) { innerPadding ->
         if (items.isEmpty()) {
-            MrdsEmptyState(
+            EmptyState(
                 title = emptyTitle,
                 subtitle = emptySubtitle,
                 modifier = Modifier.padding(innerPadding),

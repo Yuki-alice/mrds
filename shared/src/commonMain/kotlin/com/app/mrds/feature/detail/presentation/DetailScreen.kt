@@ -74,18 +74,18 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.CommentList
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostComment
-import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
+import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.component.ArticleZoomImage
 import com.app.mrds.core.ui.component.GalleryImage
 import com.app.mrds.core.ui.component.MediaGalleryViewer
-import com.app.mrds.core.ui.component.MrdsEmptyState
-import com.app.mrds.core.ui.component.MrdsErrorState
-import com.app.mrds.core.ui.component.MrdsVerticalScrollbar
+import com.app.mrds.core.ui.component.EmptyState
+import com.app.mrds.core.ui.component.ErrorState
+import com.app.mrds.core.ui.component.VerticalScrollbar
 import com.app.mrds.core.ui.component.PostListSkeleton
 import com.app.mrds.core.ui.component.VideoPlayerFullscreenDialog
 import com.app.mrds.core.ui.component.formatDurationMs
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.core.ui.theme.tintColorSchemeForCover
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,7 +97,7 @@ import org.openani.mediamp.compose.rememberMediampPlayer
 internal fun DetailScreen(
     listState: LazyListState,
     state: DetailUiState,
-    windowLayout: MrdsWindowLayout,
+    windowLayout: WindowLayout,
     imageLoader: ArticleImageLoader,
     snackbarHostState: SnackbarHostState,
     selectVideoUrl: (PostBlock.Video) -> String,
@@ -148,7 +148,7 @@ internal fun DetailScreen(
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = { onAction(DetailUiAction.NavigateBack) }) {
-                            Icon(MrdsIcons.ArrowBack, contentDescription = "返回")
+                            Icon(AppIcons.ArrowBack, contentDescription = "返回")
                         }
                     },
                     title = {
@@ -162,9 +162,9 @@ internal fun DetailScreen(
                             IconButton(onClick = { onAction(DetailUiAction.ToggleFullscreen) }) {
                                 Icon(
                                     imageVector = if (state.isImmersiveFullscreen) {
-                                        MrdsIcons.CloseFullscreen
+                                        AppIcons.CloseFullscreen
                                     } else {
-                                        MrdsIcons.OpenInFull
+                                        AppIcons.OpenInFull
                                     },
                                     contentDescription = if (state.isImmersiveFullscreen) "退出全屏阅读" else "全屏沉浸阅读",
                                 )
@@ -195,7 +195,7 @@ internal fun DetailScreen(
                     when {
                         state.isLoading && state.detail == null -> PostListSkeleton()
                         state.blockingErrorMessage != null && state.detail == null -> {
-                            MrdsErrorState(
+                            ErrorState(
                                 message = state.blockingErrorMessage,
                                 onRetry = { onAction(DetailUiAction.Reload) },
                             )
@@ -235,7 +235,7 @@ internal fun DetailScreen(
                                                     Text("恢复位置")
                                                 }
                                                 IconButton(onClick = { onAction(DetailUiAction.DismissAnchorBanner) }) {
-                                                    Icon(MrdsIcons.Close, contentDescription = "关闭", modifier = Modifier.size(18.dp))
+                                                    Icon(AppIcons.Close, contentDescription = "关闭", modifier = Modifier.size(18.dp))
                                                 }
                                             }
                                         }
@@ -293,7 +293,7 @@ internal fun DetailScreen(
                                                 }
                                                 HorizontalDivider(
                                                     thickness = 0.5.dp,
-                                                    color = MrdsThemeExtras.semantic.hairlineDivider,
+                                                    color = ThemeExtras.semantic.hairlineDivider,
                                                 )
                                             }
                                         }
@@ -339,7 +339,7 @@ internal fun DetailScreen(
                                             }
                                         }
                                     }
-                                    MrdsVerticalScrollbar(
+                                    VerticalScrollbar(
                                         listState = listState,
                                         modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                                     )
@@ -357,7 +357,7 @@ internal fun DetailScreen(
                     if (state.commentsOpen) {
                         HorizontalDivider(
                             modifier = Modifier.fillMaxHeight().width(0.5.dp),
-                            color = MrdsThemeExtras.semantic.hairlineDivider,
+                            color = ThemeExtras.semantic.hairlineDivider,
                         )
                         CommentsPane(
                             listState = commentState,
@@ -478,7 +478,7 @@ private fun BottomExpressiveActionBar(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     ) {
                         Icon(
-                            imageVector = if (state.isFavorite) MrdsIcons.Bookmark else MrdsIcons.BookmarkBorder,
+                            imageVector = if (state.isFavorite) AppIcons.Bookmark else AppIcons.BookmarkBorder,
                             contentDescription = "收藏",
                             modifier = Modifier.size(18.dp),
                         )
@@ -495,7 +495,7 @@ private fun BottomExpressiveActionBar(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     ) {
                         Icon(
-                            imageVector = MrdsIcons.Schedule,
+                            imageVector = AppIcons.Schedule,
                             contentDescription = "稍后看",
                             modifier = Modifier.size(18.dp),
                         )
@@ -512,7 +512,7 @@ private fun BottomExpressiveActionBar(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     ) {
                         Icon(
-                            imageVector = MrdsIcons.ChatBubble,
+                            imageVector = AppIcons.ChatBubble,
                             contentDescription = state.comments?.let { "评论(${it.count})" } ?: "评论",
                             modifier = Modifier.size(18.dp),
                         )
@@ -534,7 +534,7 @@ private fun BottomExpressiveActionBar(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Icon(
-                                    imageVector = MrdsIcons.Download,
+                                    imageVector = AppIcons.Download,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -548,7 +548,7 @@ private fun BottomExpressiveActionBar(
                                 onCheckedChange = { downloadMenuExpanded = it },
                             ) {
                                 Icon(
-                                    imageVector = MrdsIcons.KeyboardArrowDown,
+                                    imageVector = AppIcons.KeyboardArrowDown,
                                     contentDescription = "更多下载选项",
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -598,28 +598,28 @@ private fun WideRightRailToolbar(
         ) {
             IconButton(onClick = { onAction(DetailUiAction.ToggleFavorite) }) {
                 Icon(
-                    imageVector = if (state.isFavorite) MrdsIcons.Bookmark else MrdsIcons.BookmarkBorder,
+                    imageVector = if (state.isFavorite) AppIcons.Bookmark else AppIcons.BookmarkBorder,
                     contentDescription = "收藏",
                     tint = if (state.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = { onAction(DetailUiAction.ToggleWatchLater) }) {
                 Icon(
-                    imageVector = MrdsIcons.Schedule,
+                    imageVector = AppIcons.Schedule,
                     contentDescription = "稍后看",
                     tint = if (state.isWatchLater) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = { onAction(DetailUiAction.ToggleComments) }) {
                 Icon(
-                    imageVector = MrdsIcons.ChatBubble,
+                    imageVector = AppIcons.ChatBubble,
                     contentDescription = "评论",
                     tint = if (state.commentsOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = { onAction(DetailUiAction.ToggleFullscreen) }) {
                 Icon(
-                    imageVector = if (state.isImmersiveFullscreen) MrdsIcons.CloseFullscreen else MrdsIcons.OpenInFull,
+                    imageVector = if (state.isImmersiveFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
                     contentDescription = "全屏沉浸切换",
                 )
             }
@@ -627,10 +627,10 @@ private fun WideRightRailToolbar(
             Box {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(onClick = { onAction(DetailUiAction.DownloadFullPost) }) {
-                        Icon(MrdsIcons.Download, contentDescription = "下载整帖")
+                        Icon(AppIcons.Download, contentDescription = "下载整帖")
                     }
                     IconButton(onClick = { downloadMenuExpanded = true }) {
-                        Icon(MrdsIcons.KeyboardArrowDown, contentDescription = "下载视频或图片")
+                        Icon(AppIcons.KeyboardArrowDown, contentDescription = "下载视频或图片")
                     }
                 }
                 DropdownMenu(
@@ -683,17 +683,17 @@ private fun CommentsPane(
                 style = MaterialTheme.typography.titleMedium,
             )
             IconButton(onClick = onClose) {
-                Icon(MrdsIcons.Close, contentDescription = "关闭评论")
+                Icon(AppIcons.Close, contentDescription = "关闭评论")
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = MrdsThemeExtras.semantic.hairlineDivider)
+        HorizontalDivider(thickness = 0.5.dp, color = ThemeExtras.semantic.hairlineDivider)
         when {
             isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            comments == null || comments.items.isEmpty() -> MrdsEmptyState(
+            comments == null || comments.items.isEmpty() -> EmptyState(
                 title = "暂无评论",
-                icon = MrdsIcons.ChatBubble,
+                icon = AppIcons.ChatBubble,
             )
             else -> LazyColumn(
                 state = listState,

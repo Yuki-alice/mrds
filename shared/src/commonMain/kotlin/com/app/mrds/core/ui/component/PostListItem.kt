@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.PostSummary
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 
 @Composable
 internal fun CompactPostRow(
@@ -77,7 +77,7 @@ internal fun CompactPostRow(
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 thickness = 0.5.dp,
-                color = MrdsThemeExtras.semantic.hairlineDivider,
+                color = ThemeExtras.semantic.hairlineDivider,
             )
         }
     }
@@ -147,13 +147,13 @@ private fun PostMetadataLine(
         if (post.hot) {
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = MrdsThemeExtras.semantic.hotBadgeContainer,
+                color = ThemeExtras.semantic.hotBadgeContainer,
             ) {
                 Text(
                     text = "HOT",
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MrdsThemeExtras.semantic.hotBadgeContent,
+                    color = ThemeExtras.semantic.hotBadgeContent,
                 )
             }
         }
@@ -183,7 +183,7 @@ internal fun PostCoverThumbnail(
     ) {
         if (coverUrl.isNullOrBlank()) {
             Icon(
-                imageVector = MrdsIcons.Image,
+                imageVector = AppIcons.Image,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.size(28.dp),

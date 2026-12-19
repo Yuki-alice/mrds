@@ -32,11 +32,11 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.model.DownloadState
-import com.app.mrds.core.ui.adaptive.MrdsAdaptiveNavShell
-import com.app.mrds.core.ui.adaptive.MrdsTopDestination
-import com.app.mrds.core.ui.adaptive.MrdsWindowLayout
-import com.app.mrds.core.ui.adaptive.rememberMrdsWindowLayout
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.adaptive.AdaptiveNavShell
+import com.app.mrds.core.ui.adaptive.TopDestination
+import com.app.mrds.core.ui.adaptive.WindowLayout
+import com.app.mrds.core.ui.adaptive.rememberWindowLayout
+import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.feature.detail.navigation.DetailNavSerializers
 import com.app.mrds.feature.detail.navigation.DownloadedMediaRoute
 import com.app.mrds.feature.detail.navigation.PostDetailRoute
@@ -88,12 +88,12 @@ internal fun AppNavigation(
     floatingNavBar: Boolean = false,
     downloadRepository: DownloadRepository = koinInject(),
 ) {
-    val windowLayout = rememberMrdsWindowLayout()
+    val windowLayout = rememberWindowLayout()
     val feedBackStack = rememberNavBackStack(NavSavedStateConfig, FeedDestRoute)
     val downloadBackStack = rememberNavBackStack(NavSavedStateConfig, DownloadDestRoute)
     val profileBackStack = rememberNavBackStack(NavSavedStateConfig, ProfileDestRoute)
 
-    var selectedTab by rememberSaveable { mutableStateOf(MrdsTopDestination.FEED) }
+    var selectedTab by rememberSaveable { mutableStateOf(TopDestination.FEED) }
     var detailImmersiveFullscreen by rememberSaveable { mutableStateOf(false) }
 
     val tasks by remember(downloadRepository) { downloadRepository.getTasksStream() }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -105,28 +105,28 @@ internal fun AppNavigation(
     }
 
     val stacks = mapOf(
-        MrdsTopDestination.FEED to feedBackStack,
-        MrdsTopDestination.DOWNLOAD to downloadBackStack,
-        MrdsTopDestination.PROFILE to profileBackStack,
+        TopDestination.FEED to feedBackStack,
+        TopDestination.DOWNLOAD to downloadBackStack,
+        TopDestination.PROFILE to profileBackStack,
     )
     val activeBackStack = stacks.getValue(selectedTab)
     val top = activeBackStack.last()
-    val split = selectedTab == MrdsTopDestination.FEED && windowLayout.supportsTwoPaneDetail &&
+    val split = selectedTab == TopDestination.FEED && windowLayout.supportsTwoPaneDetail &&
         top is PostDetailRoute && !detailImmersiveFullscreen
     val decorated = stacks.mapValues { (tab, stack) ->
         val provider = appEntryProvider(
             backStack = stack,
             windowLayout = windowLayout,
-            split = split && tab == MrdsTopDestination.FEED,
+            split = split && tab == TopDestination.FEED,
             onOpenSearch = { stack.add(SearchRoute()) },
             onOpenDetail = { postId, title, coverUrl ->
                 val route = PostDetailRoute(postId, title, coverUrl)
-                if (split && tab == MrdsTopDestination.FEED) replaceOrPushDetail(stack, route)
+                if (split && tab == TopDestination.FEED) replaceOrPushDetail(stack, route)
                 else stack.add(route)
             },
             onOpenDownloads = {
                 detailImmersiveFullscreen = false
-                selectedTab = MrdsTopDestination.DOWNLOAD
+                selectedTab = TopDestination.DOWNLOAD
             },
             onOpenFavorites = { profileBackStack.add(FavoritesRoute) },
             onOpenWatchLater = { profileBackStack.add(WatchLaterRoute) },
@@ -145,7 +145,7 @@ internal fun AppNavigation(
         if (split) listOf(FeedDetailStrategy(entries.last().contentKey)) else emptyList()
     }
 
-    MrdsAdaptiveNavShell(
+    AdaptiveNavShell(
         layout = windowLayout,
         currentDestination = selectedTab,
         showPrimaryNavigation = !detailImmersiveFullscreen && (activeBackStack.size == 1 || split),
@@ -175,7 +175,7 @@ internal fun AppNavigation(
 /** Owned above all responsive chrome branches. Only removing an actual key clears its store. */
 @Composable
 internal fun rememberTabEntries(
-    tab: MrdsTopDestination,
+    tab: TopDestination,
     stack: List<NavKey>,
     provider: (NavKey) -> NavEntry<NavKey>,
 ): List<NavEntry<NavKey>> {
@@ -213,7 +213,7 @@ internal class FeedDetailStrategy(private val detailKey: Any) : SceneStrategy<Na
             override val content: @Composable () -> Unit = {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.width(380.dp).fillMaxHeight()) { feed.Content() }
-                    VerticalDivider(color = MrdsThemeExtras.semantic.hairlineDivider, thickness = 0.5.dp)
+                    VerticalDivider(color = ThemeExtras.semantic.hairlineDivider, thickness = 0.5.dp)
                     Box(Modifier.weight(1f).fillMaxHeight()) { detail.Content() }
                 }
             }
@@ -224,7 +224,7 @@ internal class FeedDetailStrategy(private val detailKey: Any) : SceneStrategy<Na
 private fun appEntryProvider(
     split: Boolean,
     backStack: NavBackStack<NavKey>,
-    windowLayout: MrdsWindowLayout,
+    windowLayout: WindowLayout,
     onOpenSearch: () -> Unit,
     onOpenDetail: (postId: String, title: String, coverUrl: String?) -> Unit,
     onOpenDownloads: () -> Unit,

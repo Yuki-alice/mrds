@@ -20,5 +20,5 @@ private val desktopPlatformModule = jvmPlatformModule(desktopDataDir)
 @Composable
 fun App() {
     installDesktopMpvLogHandler()
-    MrdsApp(desktopDatabaseBuilder, desktopPlatformModule)
+    AppRoot(desktopDatabaseBuilder, desktopPlatformModule)
 }

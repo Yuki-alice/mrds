@@ -29,7 +29,7 @@ import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.ui.component.MrdsVideoPlayerBox
 import com.app.mrds.core.ui.component.VideoDownloadControl
 import com.app.mrds.core.ui.component.VideoPlaybackConnection
-import com.app.mrds.core.ui.icon.MrdsIcons
+import com.app.mrds.core.ui.icon.AppIcons
 import org.openani.mediamp.MediampPlayer
 
 internal fun List<DownloadTask>.videoDownloadTask(mediaId: String): DownloadTask? =
@@ -138,7 +138,7 @@ private fun VideoPlayCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Icon(
-                        imageVector = MrdsIcons.PlayArrow,
+                        imageVector = AppIcons.PlayArrow,
                         contentDescription = "播放视频",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(14.dp).size(32.dp),

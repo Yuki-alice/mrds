@@ -47,10 +47,10 @@ import com.app.mrds.core.model.DownloadedMediaItem
 import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.component.CollectAppErrors
-import com.app.mrds.core.ui.component.MrdsEmptyState
+import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.formatBytes
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -115,7 +115,7 @@ internal fun DownloadScreen(
                             onClick = { onAction(DownloadUiAction.ReconcileAll) },
                             enabled = !state.isReconciling,
                         ) {
-                            Icon(MrdsIcons.Refresh, contentDescription = "校验完整性")
+                            Icon(AppIcons.Refresh, contentDescription = "校验完整性")
                         }
                     }
 
@@ -141,11 +141,11 @@ internal fun DownloadScreen(
                             onValueChange = { onAction(DownloadUiAction.QueryChanged(it)) },
                             placeholder = { Text("离线检索本地已下载内容") },
                             singleLine = true,
-                            leadingIcon = { Icon(MrdsIcons.Search, contentDescription = null) },
+                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (state.localQuery.isNotEmpty()) {
                                     IconButton(onClick = { onAction(DownloadUiAction.QueryChanged("")) }) {
-                                        Icon(MrdsIcons.Close, contentDescription = "清除")
+                                        Icon(AppIcons.Close, contentDescription = "清除")
                                     }
                                 }
                             },
@@ -198,10 +198,10 @@ private fun DownloadedContentList(
     when (state.mediaFilter) {
         DownloadedMediaFilter.POST -> {
             if (state.archives.isEmpty()) {
-                MrdsEmptyState(
+                EmptyState(
                     title = "暂无整帖离线归档",
                     subtitle = "在帖子详情点击「下载」即可完整保存图文与视频供离线查看",
-                    icon = MrdsIcons.Download,
+                    icon = AppIcons.Download,
                     modifier = modifier,
                 )
             } else {
@@ -221,10 +221,10 @@ private fun DownloadedContentList(
         }
         DownloadedMediaFilter.VIDEO -> {
             if (state.videos.isEmpty()) {
-                MrdsEmptyState(
+                EmptyState(
                     title = "暂无已下载视频",
                     subtitle = "整帖归档里的视频也会自动汇聚到这里",
-                    icon = MrdsIcons.VideoLibrary,
+                    icon = AppIcons.VideoLibrary,
                     modifier = modifier,
                 )
             } else {
@@ -246,10 +246,10 @@ private fun DownloadedContentList(
         }
         DownloadedMediaFilter.IMAGE -> {
             if (state.images.isEmpty()) {
-                MrdsEmptyState(
+                EmptyState(
                     title = "暂无已下载图片",
                     subtitle = "整帖归档里的图片也会自动汇聚到这里",
-                    icon = MrdsIcons.Image,
+                    icon = AppIcons.Image,
                     modifier = modifier,
                 )
             } else {
@@ -300,13 +300,13 @@ private fun ArchivePostRow(
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(MrdsIcons.DeleteOutline, contentDescription = "删除")
+                Icon(AppIcons.DeleteOutline, contentDescription = "删除")
             }
         }
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),
             thickness = 0.5.dp,
-            color = MrdsThemeExtras.semantic.hairlineDivider,
+            color = ThemeExtras.semantic.hairlineDivider,
         )
     }
 }
@@ -326,7 +326,7 @@ private fun MediaAssetRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (item.kind == ArchiveAssetKind.IMAGE) MrdsIcons.Image else MrdsIcons.VideoLibrary,
+                imageVector = if (item.kind == ArchiveAssetKind.IMAGE) AppIcons.Image else AppIcons.VideoLibrary,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),
@@ -346,13 +346,13 @@ private fun MediaAssetRow(
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(MrdsIcons.DeleteOutline, contentDescription = "删除")
+                Icon(AppIcons.DeleteOutline, contentDescription = "删除")
             }
         }
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),
             thickness = 0.5.dp,
-            color = MrdsThemeExtras.semantic.hairlineDivider,
+            color = ThemeExtras.semantic.hairlineDivider,
         )
     }
 }
@@ -364,9 +364,9 @@ private fun ActiveDownloadsList(
     modifier: Modifier = Modifier,
 ) {
     if (tasks.isEmpty()) {
-        MrdsEmptyState(
+        EmptyState(
             title = "没有进行中的下载任务",
-            icon = MrdsIcons.CheckCircle,
+            icon = AppIcons.CheckCircle,
             modifier = modifier,
         )
         return
@@ -416,23 +416,23 @@ private fun ActiveDownloadsList(
                         when (task.state) {
                             DownloadState.RUNNING, DownloadState.QUEUED -> {
                                 IconButton(onClick = { onAction(DownloadUiAction.PauseTask(task.taskId)) }) {
-                                    Icon(MrdsIcons.Pause, contentDescription = "暂停")
+                                    Icon(AppIcons.Pause, contentDescription = "暂停")
                                 }
                             }
                             DownloadState.PAUSED -> {
                                 IconButton(onClick = { onAction(DownloadUiAction.ResumeTask(task.taskId)) }) {
-                                    Icon(MrdsIcons.PlayArrow, contentDescription = "继续")
+                                    Icon(AppIcons.PlayArrow, contentDescription = "继续")
                                 }
                             }
                             DownloadState.FAILED -> {
                                 IconButton(onClick = { onAction(DownloadUiAction.RetryTask(task.taskId)) }) {
-                                    Icon(MrdsIcons.Refresh, contentDescription = "重试")
+                                    Icon(AppIcons.Refresh, contentDescription = "重试")
                                 }
                             }
                             DownloadState.CANCELLED, DownloadState.COMPLETED -> Unit
                         }
                         IconButton(onClick = { onAction(DownloadUiAction.RemoveTask(task.taskId)) }) {
-                            Icon(MrdsIcons.Close, contentDescription = "移除")
+                            Icon(AppIcons.Close, contentDescription = "移除")
                         }
                     }
                     if (progress != null) {
@@ -447,7 +447,7 @@ private fun ActiveDownloadsList(
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 0.5.dp,
-                    color = MrdsThemeExtras.semantic.hairlineDivider,
+                    color = ThemeExtras.semantic.hairlineDivider,
                 )
             }
         }

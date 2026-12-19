@@ -44,8 +44,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
-import com.app.mrds.core.ui.icon.MrdsIcons
-import com.app.mrds.core.ui.theme.MrdsThemeExtras
+import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.ThemeExtras
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -68,7 +68,7 @@ internal fun VideoPlayerStatusOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(MrdsIcons.ErrorOutline, contentDescription = null, tint = Color.White)
+                Icon(AppIcons.ErrorOutline, contentDescription = null, tint = Color.White)
                 Text("视频加载失败", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = onRetry) { Text("重试") }
             }
@@ -106,13 +106,13 @@ internal fun VideoControlBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MrdsThemeExtras.semantic.mediaScrim)
+            .background(ThemeExtras.semantic.mediaScrim)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { player.togglePlayWhenReady() }) {
             Icon(
-                imageVector = if (state.playWhenReady) MrdsIcons.Pause else MrdsIcons.PlayArrow,
+                imageVector = if (state.playWhenReady) AppIcons.Pause else AppIcons.PlayArrow,
                 contentDescription = if (state.playWhenReady) "暂停" else "播放",
                 tint = Color.White,
             )
@@ -133,7 +133,7 @@ internal fun VideoControlBar(
         PlaybackSpeedButton(player = player, tint = Color.White)
         IconButton(onClick = onToggleFullscreen) {
             Icon(
-                imageVector = if (isFullscreen) MrdsIcons.CloseFullscreen else MrdsIcons.OpenInFull,
+                imageVector = if (isFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
                 contentDescription = if (isFullscreen) "退出全屏" else "全屏播放",
                 tint = Color.White,
             )
@@ -189,7 +189,7 @@ internal fun VideoDownloadControl(
 ) {
     when (task?.state) {
         DownloadState.COMPLETED -> Box(modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(MrdsIcons.CheckCircle, contentDescription = "视频已下载", tint = tint)
+            Icon(AppIcons.CheckCircle, contentDescription = "视频已下载", tint = tint)
         }
         DownloadState.RUNNING, DownloadState.QUEUED, DownloadState.PAUSED -> Box(
             modifier.size(40.dp),
@@ -198,7 +198,7 @@ internal fun VideoDownloadControl(
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = tint)
         }
         else -> IconButton(onClick = onDownload, modifier = modifier) {
-            Icon(MrdsIcons.Download, contentDescription = "下载视频", tint = tint)
+            Icon(AppIcons.Download, contentDescription = "下载视频", tint = tint)
         }
     }
 }
@@ -315,7 +315,7 @@ internal fun MrdsVideoPlayerBox(
                 },
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
             ) {
-                Icon(MrdsIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
+                Icon(AppIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
             }
             if (!playerState.playWhenReady && playerState.mediaStatus == MediaStatus.Ready) {
                 IconButton(
@@ -328,7 +328,7 @@ internal fun MrdsVideoPlayerBox(
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .size(60.dp),
                 ) {
-                    Icon(MrdsIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(36.dp))
+                    Icon(AppIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
             if (restartHintVisible) {
@@ -497,7 +497,7 @@ internal fun MrdsVideoPlayerFullscreenContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onExitFullscreen) {
-                        Icon(MrdsIcons.ArrowBack, contentDescription = "退出全屏", tint = Color.White)
+                        Icon(AppIcons.ArrowBack, contentDescription = "退出全屏", tint = Color.White)
                     }
                     Text(
                         text = title,
@@ -514,7 +514,7 @@ internal fun MrdsVideoPlayerFullscreenContent(
                             onClose()
                         },
                     ) {
-                        Icon(MrdsIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
+                        Icon(AppIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
                     }
                 }
             }
@@ -529,7 +529,7 @@ internal fun MrdsVideoPlayerFullscreenContent(
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .size(72.dp),
                 ) {
-                    Icon(MrdsIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(44.dp))
+                    Icon(AppIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(44.dp))
                 }
             }
             VideoControlBar(

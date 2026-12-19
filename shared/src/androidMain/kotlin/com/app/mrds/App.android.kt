@@ -18,5 +18,5 @@ fun App() {
         }
     }
     val platformModule = remember(context) { androidPlatformModule(context) }
-    MrdsApp(databaseBuilder, platformModule)
+    AppRoot(databaseBuilder, platformModule)
 }
