@@ -1,8 +1,8 @@
 package com.app.mrds.data.library
 
 import androidx.room3.Room
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.model.PlaybackCheckpoint
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.model.ReadingAnchor
@@ -40,7 +40,7 @@ class LibraryRepositoryTest {
             override fun now(): Instant = Instant.fromEpochMilliseconds(nowMillis)
         }
 
-        val db1 = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(dbPath))
+        val db1 = createAppDatabase(Room.databaseBuilder<AppDatabase>(dbPath))
         try {
             val repo1 = DefaultLibraryRepository(db1.library(), db1.playback(), testClock)
             assertTrue(repo1.toggleFavorite(samplePost))
@@ -59,7 +59,7 @@ class LibraryRepositoryTest {
             db1.close()
         }
 
-        val db2 = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(dbPath))
+        val db2 = createAppDatabase(Room.databaseBuilder<AppDatabase>(dbPath))
         try {
             val repo2 = DefaultLibraryRepository(db2.library(), db2.playback(), testClock)
             assertEquals(1, repo2.getFavoritesStream().first().size)

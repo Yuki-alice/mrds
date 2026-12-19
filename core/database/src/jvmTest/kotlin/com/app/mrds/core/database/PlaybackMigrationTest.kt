@@ -23,7 +23,7 @@ class PlaybackMigrationTest {
                 connection.execSQL("INSERT INTO post_index VALUES ('post', 'title', NULL, NULL, 1)")
                 connection.execSQL("PRAGMA user_version = 1")
             }
-            val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(path))
+            val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(path))
             try {
                 assertEquals("title", db.postIndex().find("post")?.title)
                 val position = PlaybackProgress("post", "video", 15_000, false)

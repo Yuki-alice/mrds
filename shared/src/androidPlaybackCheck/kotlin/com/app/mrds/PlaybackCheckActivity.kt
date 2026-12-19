@@ -18,8 +18,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.room3.Room
-import com.app.mrds.core.database.createMrdsDatabase
-import com.app.mrds.core.database.MrdsDatabase
+import com.app.mrds.core.database.createAppDatabase
+import com.app.mrds.core.database.AppDatabase
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
@@ -57,7 +57,7 @@ class PlaybackCheckActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(applicationContext, "check.db"))
+            val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(applicationContext, "check.db"))
             try {
                 val (article, id) = withContext(Dispatchers.IO) { File(filesDir, "article").readLines() }
                 val online = getSystemService(ConnectivityManager::class.java).activeNetwork != null

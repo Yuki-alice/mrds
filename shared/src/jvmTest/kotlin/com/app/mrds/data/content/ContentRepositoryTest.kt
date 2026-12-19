@@ -1,8 +1,8 @@
 package com.app.mrds.data.content
 
 import androidx.room3.Room
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.VideoFormat
 import com.app.mrds.core.model.VideoQuality
@@ -29,7 +29,7 @@ class ContentRepositoryTest {
     @Test
     fun fetchesHomeCategoriesDetailAndIndexesInRoom(): Unit = runBlocking {
         val dir = createTempDirectory("mrds-content-test").toFile()
-        val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(dir.resolve("content.db").absolutePath))
+        val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(dir.resolve("content.db").absolutePath))
         var failDetail = false
 
         val mockClient = HttpClient(

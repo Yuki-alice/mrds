@@ -2,8 +2,8 @@ package com.app.mrds.core
 
 import androidx.room3.Room
 import coil3.PlatformContext
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.media.HlsPlaylist
 import com.app.mrds.core.media.MediaStore
@@ -38,8 +38,8 @@ import kotlin.time.TimeSource
 class LivePlaybackTest {
     private val root = Files.createDirectories(Path.of(System.getProperty("mrds.playbackDir")))
     private val dir = Files.createTempDirectory(root, "video-")
-    private suspend fun <T> withDatabase(block: suspend (MrdsDatabase) -> T): T {
-        val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(dir.resolve("test.db").toString()))
+    private suspend fun <T> withDatabase(block: suspend (AppDatabase) -> T): T {
+        val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(dir.resolve("test.db").toString()))
         try {
             return block(db)
         } finally {

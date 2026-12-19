@@ -1,8 +1,8 @@
 package com.app.mrds.core
 
 import androidx.room3.Room
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.network.FileOriginCache
 import com.app.mrds.core.network.SiteDirectory
 import com.app.mrds.core.parser.ContentBlock
@@ -26,7 +26,7 @@ class LiveWebsiteTest {
     @Test
     fun feedTiming(): Unit = runBlocking {
         val dir = Files.createTempDirectory("feed-timing")
-        val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(dir.resolve("index.db").toString()))
+        val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(dir.resolve("index.db").toString()))
         try {
             SiteDirectory(FileOriginCache(dir.resolve("origin"))).use { site ->
                 val repo = DefaultContentRepository(site, db.postIndex())

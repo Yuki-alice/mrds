@@ -2,7 +2,7 @@ package com.app.mrds
 
 import androidx.room3.Room
 import coil3.PlatformContext
-import com.app.mrds.core.database.MrdsDatabase
+import com.app.mrds.core.database.AppDatabase
 import com.app.mrds.core.database.PlaybackDao
 import com.app.mrds.core.database.PlaybackProgress
 import com.app.mrds.core.database.PostIndexDao
@@ -40,7 +40,7 @@ class AppModuleTest {
         val directory = createTempDirectory("mrds-db-test").toFile()
         val databasePath = directory.resolve(DATABASE_NAME).absolutePath
         val graph = appModule(
-            databaseBuilder = DatabaseBuilder { Room.databaseBuilder<MrdsDatabase>(databasePath) },
+            databaseBuilder = DatabaseBuilder { Room.databaseBuilder<AppDatabase>(databasePath) },
             context = PlatformContext.INSTANCE,
             platformModule = jvmPlatformModule(directory.toPath()),
         )

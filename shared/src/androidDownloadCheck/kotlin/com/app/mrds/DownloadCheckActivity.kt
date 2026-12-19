@@ -41,8 +41,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.room3.Room
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.media.ArticleArchiveVerifier
 import com.app.mrds.core.media.ArticleDownloadStore
 import com.app.mrds.core.media.ArticlePlayback
@@ -317,7 +317,7 @@ class DownloadCheckActivity : ComponentActivity() {
     }
 
     private suspend fun runPlaybackMode(mode: String, videoId: String, downloadId: String) {
-        val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(applicationContext, "check.db"))
+        val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(applicationContext, "check.db"))
         try {
             val uri: String
             val playback: ArticlePlayback

@@ -1,8 +1,8 @@
 package com.app.mrds.data.download
 
 import androidx.room3.Room
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.EngineDownloadRequest
 import com.app.mrds.core.domain.EngineDownloadResult
@@ -158,7 +158,7 @@ class DownloadCoordinatorTest {
     @Test
     fun fullPostDeduplicationPartialRepairReconciliationSearchAndLibraryIndependence(): Unit = runBlocking {
         val dir = createTempDirectory("mrds-dl-coord").toFile()
-        val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(dir.resolve("dl.db").absolutePath))
+        val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(dir.resolve("dl.db").absolutePath))
         val fs = JvmArchiveFileSystem(dir.toPath().resolve("archives"))
         val engine = FakeMediaDownloadEngine(fs)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

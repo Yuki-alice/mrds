@@ -2,8 +2,8 @@ package com.app.mrds.di
 
 import androidx.room3.RoomDatabase
 import coil3.PlatformContext
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
@@ -37,7 +37,7 @@ import kotlin.time.Clock
 internal const val DATABASE_NAME = "mrds.db"
 
 internal fun interface DatabaseBuilder {
-    fun create(): RoomDatabase.Builder<MrdsDatabase>
+    fun create(): RoomDatabase.Builder<AppDatabase>
 }
 
 internal fun appModule(
@@ -52,14 +52,14 @@ internal fun appModule(
     single { PublicTransport() } onClose { it?.close() }
     single { ArticleImageLoader(get(), sharedClient = get<PublicTransport>().client) } onClose { it?.close() }
     single { databaseBuilder }
-    single { createMrdsDatabase(get<DatabaseBuilder>().create()) } onClose { it?.close() }
+    single { createAppDatabase(get<DatabaseBuilder>().create()) } onClose { it?.close() }
 
-    single { get<MrdsDatabase>().postIndex() }
-    single { get<MrdsDatabase>().playback() }
-    single { get<MrdsDatabase>().library() }
-    single { get<MrdsDatabase>().downloads() }
-    single { get<MrdsDatabase>().offlineArchives() }
-    single { get<MrdsDatabase>().appSettings() }
+    single { get<AppDatabase>().postIndex() }
+    single { get<AppDatabase>().playback() }
+    single { get<AppDatabase>().library() }
+    single { get<AppDatabase>().downloads() }
+    single { get<AppDatabase>().offlineArchives() }
+    single { get<AppDatabase>().appSettings() }
 
     single { ArticlePlayback(get(), get()) }
     single {

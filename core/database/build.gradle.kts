@@ -13,7 +13,7 @@ kotlin {
     }
 
     sourceSets.commonMain.dependencies {
-        // MrdsDatabase and its platform builders expose RoomDatabase types.
+        // AppDatabase and its platform builders expose RoomDatabase types.
         api(libs.room.runtime)
         implementation(libs.sqlite.bundled)
     }

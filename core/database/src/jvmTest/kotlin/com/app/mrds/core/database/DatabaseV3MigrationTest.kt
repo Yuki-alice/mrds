@@ -26,7 +26,7 @@ class DatabaseV3MigrationTest {
                 connection.execSQL("PRAGMA user_version = 1")
             }
 
-            val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(path))
+            val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(path))
             try {
                 assertEquals("Legacy Post", db.postIndex().find("8316")?.title)
                 verifyV3TablesAndFts(db)
@@ -57,7 +57,7 @@ class DatabaseV3MigrationTest {
                 connection.execSQL("PRAGMA user_version = 2")
             }
 
-            val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(path))
+            val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(path))
             try {
                 assertEquals("Tall Image", db.postIndex().find("46368")?.title)
                 assertEquals(PlaybackProgress("46368", "vid-0", 42_000, true), db.playback().find("46368", "vid-0"))
@@ -70,7 +70,7 @@ class DatabaseV3MigrationTest {
         }
     }
 
-    private suspend fun verifyV3TablesAndFts(db: MrdsDatabase) {
+    private suspend fun verifyV3TablesAndFts(db: AppDatabase) {
         val library = db.library()
         library.upsertLibraryPost(
             LibraryPostEntity(

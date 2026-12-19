@@ -1,8 +1,8 @@
 package com.app.mrds.data.settings
 
 import androidx.room3.Room
-import com.app.mrds.core.database.MrdsDatabase
-import com.app.mrds.core.database.createMrdsDatabase
+import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.model.ThemeMode
 import kotlinx.coroutines.flow.first
@@ -16,8 +16,8 @@ class DefaultPreferencesRepositoryTest {
     @Test
     fun updatesAndPersistsPreferencesAndRecentSearches() = runBlocking {
         val dir = createTempDirectory("mrds-prefs-test").toFile()
-        val db = createMrdsDatabase(
-            Room.databaseBuilder<MrdsDatabase>(dir.resolve("prefs.db").absolutePath),
+        val db = createAppDatabase(
+            Room.databaseBuilder<AppDatabase>(dir.resolve("prefs.db").absolutePath),
         )
         try {
             val repo = DefaultPreferencesRepository(db.appSettings())

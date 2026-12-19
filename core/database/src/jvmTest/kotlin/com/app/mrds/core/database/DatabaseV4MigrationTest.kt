@@ -73,7 +73,7 @@ class DatabaseV4MigrationTest {
                 connection.execSQL("PRAGMA user_version = 3")
             }
 
-            val db = createMrdsDatabase(Room.databaseBuilder<MrdsDatabase>(path))
+            val db = createAppDatabase(Room.databaseBuilder<AppDatabase>(path))
             try {
                 val archive = db.offlineArchives().findByPostId("8316")
                 assertNotNull(archive)

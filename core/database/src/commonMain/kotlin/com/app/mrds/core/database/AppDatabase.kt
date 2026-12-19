@@ -26,8 +26,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
     ],
     exportSchema = true,
 )
-@ConstructedBy(MrdsDatabaseConstructor::class)
-abstract class MrdsDatabase : RoomDatabase() {
+@ConstructedBy(AppDatabaseConstructor::class)
+abstract class AppDatabase : RoomDatabase() {
     abstract fun postIndex(): PostIndexDao
     abstract fun playback(): PlaybackDao
     abstract fun library(): LibraryDao
@@ -37,9 +37,9 @@ abstract class MrdsDatabase : RoomDatabase() {
 }
 
 @Suppress("KotlinNoActualForExpect")
-expect object MrdsDatabaseConstructor : RoomDatabaseConstructor<MrdsDatabase> {
-    override fun initialize(): MrdsDatabase
+expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
+    override fun initialize(): AppDatabase
 }
 
-fun createMrdsDatabase(builder: RoomDatabase.Builder<MrdsDatabase>): MrdsDatabase =
+fun createAppDatabase(builder: RoomDatabase.Builder<AppDatabase>): AppDatabase =
     builder.setDriver(BundledSQLiteDriver()).build()
