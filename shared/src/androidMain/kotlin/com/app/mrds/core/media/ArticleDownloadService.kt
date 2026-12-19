@@ -86,7 +86,7 @@ class ArticleDownloadService : DownloadService(
     }
 
     companion object {
-        private const val TAG = "MrdsDownloadService"
+        private const val TAG = "ArticleDownloadService"
         private const val CHANNEL_ID = "mrds_media_downloads"
         private const val FOREGROUND_NOTIFICATION_ID = 4101
     }

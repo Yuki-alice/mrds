@@ -32,7 +32,7 @@ import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-private const val TAG = "MrdsPlayback"
+private const val TAG = "PlaybackCheck"
 
 /** Opt-in emulator probe. No media addresses or player commands are accepted via intents. */
 class PlaybackCheckActivity : ComponentActivity() {

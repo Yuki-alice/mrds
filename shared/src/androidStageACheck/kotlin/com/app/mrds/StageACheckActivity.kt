@@ -65,7 +65,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
-private const val TAG = "MrdsStageA"
+private const val TAG = "StageACheck"
 
 class StageACheckActivity : ComponentActivity() {
     private var statusText by mutableStateOf("初始化中")

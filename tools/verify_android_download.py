@@ -109,8 +109,8 @@ class LogSession:
         assert self.pid.isdigit(), f"Invalid PID: {pid}"
 
     def logs(self):
-        data = adb("logcat", "-d", "--pid=" + self.pid, "-v", "epoch", "-s", "MrdsDownload:I").decode(errors="replace")
-        return [(float(t), line.strip()) for t, line in re.findall(r"(\d+\.\d+) +.*?MrdsDownload: ([^\n]+)", data)]
+        data = adb("logcat", "-d", "--pid=" + self.pid, "-v", "epoch", "-s", "DownloadCheck:I").decode(errors="replace")
+        return [(float(t), line.strip()) for t, line in re.findall(r"(\d+\.\d+) +.*?DownloadCheck: ([^\n]+)", data)]
 
     def event(self, pattern, after=0.0, timeout=40):
         def find():

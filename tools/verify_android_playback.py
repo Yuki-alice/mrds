@@ -112,8 +112,8 @@ class Session:
         self.button = self.bounds("button")
 
     def logs(self):
-        data = adb("logcat", "-d", "--pid=" + self.pid, "-v", "epoch", "-s", "MrdsPlayback:I").decode()
-        return [(float(t), line.strip()) for t, line in re.findall(r"(\d+\.\d+) +.*?MrdsPlayback: ([^\n]+)", data)]
+        data = adb("logcat", "-d", "--pid=" + self.pid, "-v", "epoch", "-s", "PlaybackCheck:I").decode()
+        return [(float(t), line.strip()) for t, line in re.findall(r"(\d+\.\d+) +.*?PlaybackCheck: ([^\n]+)", data)]
 
     def event(self, pattern, after=0, timeout=35):
         def find():

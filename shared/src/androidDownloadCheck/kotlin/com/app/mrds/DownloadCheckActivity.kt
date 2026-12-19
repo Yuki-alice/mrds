@@ -72,7 +72,7 @@ import org.openani.mediamp.exoplayer.ExoPlayerMediampPlayer
 import java.io.File
 import java.net.URL
 
-private const val TAG = "MrdsDownload"
+private const val TAG = "DownloadCheck"
 private val ALLOWED_MEDIA_HOSTS = setOf("hls.ohjzmm.cn", "tx-vv.doudou520.online", "mts.hhjd.mobi")
 
 /**
