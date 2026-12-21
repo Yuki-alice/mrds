@@ -38,6 +38,7 @@ internal fun AppRoot(
         ) {
             AppNavigation(
                 floatingNavBar = preferences.floatingNavBar,
+                feedCardMode = preferences.feedCardMode,
             )
         }
     }

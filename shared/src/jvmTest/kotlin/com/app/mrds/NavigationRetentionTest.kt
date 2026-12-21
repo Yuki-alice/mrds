@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import com.app.mrds.core.ui.adaptive.DetailSplitMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -69,6 +71,8 @@ class NavigationRetentionTest {
             }
             var tab by mutableStateOf(TopDestination.FEED)
             var wide by mutableStateOf(false)
+            var mode by mutableStateOf(DetailSplitMode.COLUMN)
+            var measuredListWidth = 0
             val feed = mutableStateListOf<NavKey>(FeedRoute)
             val stacks = mapOf(
                 TopDestination.FEED to feed,
@@ -92,7 +96,11 @@ class NavigationRetentionTest {
                                         )
                                     }
                                     grid = rememberLazyGridState()
-                                    LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 1), state = grid) {
+                                    LazyVerticalGrid(
+                                        GridCells.Fixed(if (wide) 2 else 1),
+                                        modifier = Modifier.fillMaxSize().onSizeChanged { measuredListWidth = it.width },
+                                        state = grid,
+                                    ) {
                                         items(100) { Box(Modifier.height(48.dp)) }
                                     }
                                 } else {
@@ -116,7 +124,7 @@ class NavigationRetentionTest {
                     ) {
                         NavDisplay(
                             entries = entries,
-                            sceneStrategies = if (split) listOf(FeedDetailStrategy(entries.last().contentKey)) else emptyList(),
+                            sceneStrategies = if (split) listOf(FeedDetailStrategy(entries.last().contentKey, mode)) else emptyList(),
                             onBack = {},
                         )
                     }
@@ -147,6 +155,13 @@ class NavigationRetentionTest {
                 render()
                 wide = true
                 render()
+                assertEquals(374, measuredListWidth)
+                mode = DetailSplitMode.DUO
+                render()
+                assertEquals(584, measuredListWidth)
+                mode = DetailSplitMode.COLUMN
+                render()
+                assertEquals(374, measuredListWidth)
                 assertEquals(24, grid.firstVisibleItemIndex)
                 tab = TopDestination.DOWNLOAD
                 render()
