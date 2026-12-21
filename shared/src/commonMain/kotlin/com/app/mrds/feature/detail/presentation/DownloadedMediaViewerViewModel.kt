@@ -3,6 +3,7 @@ package com.app.mrds.feature.detail.presentation
 import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.model.ArchiveAssetKind
+import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
 import kotlinx.coroutines.Job
@@ -43,11 +44,31 @@ internal class DownloadedMediaViewerViewModel(
                 return@launchGuarded
             }
             val absolutePath = archiveFileSystem.resolveAbsolutePath(asset.relativePath)
+
+            // 同一归档的照片按原文 block 顺序排页，进入时定位到被点击的那一张。
+            val images = if (asset.kind == ArchiveAssetKind.IMAGE) {
+                content.post.blocks.orEmpty()
+                    .filterIsInstance<PostBlock.Image>()
+                    .mapNotNull { block ->
+                        val imageAsset = content.assets[block.mediaId] ?: return@mapNotNull null
+                        if (imageAsset.kind != ArchiveAssetKind.IMAGE) return@mapNotNull null
+                        val path = runCatching { archiveFileSystem.resolveAbsolutePath(imageAsset.relativePath) }
+                            .getOrNull() ?: return@mapNotNull null
+                        DownloadedViewerImage(mediaId = imageAsset.mediaId, absolutePath = path)
+                    }
+                    .ifEmpty { listOf(DownloadedViewerImage(mediaId, absolutePath)) }
+            } else {
+                emptyList()
+            }
+            val initialIndex = images.indexOfFirst { it.mediaId == mediaId }.coerceAtLeast(0)
+
             updateState {
                 copy(
                     title = content.post.title,
                     isVideo = asset.kind != ArchiveAssetKind.IMAGE,
                     absolutePath = absolutePath,
+                    images = images,
+                    initialIndex = initialIndex,
                     isLoading = false,
                     errorMessage = null,
                 )

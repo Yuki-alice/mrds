@@ -20,9 +20,20 @@ internal class DownloadViewModel(
     init {
         viewModelScope.launch {
             queryFlow.flatMapLatest { q ->
-                downloadRepository.searchArchivesStream(q, ArchiveTypeFilter.POST)
+                // 全部已下载归档（整帖与单项媒体）：类型筛选在 UI 侧按条目类型完成。
+                downloadRepository.searchArchivesStream(q, ArchiveTypeFilter.ALL)
             }.collect { items ->
                 updateState { copy(archives = items) }
+            }
+        }
+        viewModelScope.launch {
+            downloadRepository.getArchivesStream().collect { items ->
+                updateState {
+                    copy(
+                        downloadedCount = items.size,
+                        totalDownloadedBytes = items.sumOf { it.totalBytes },
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -53,6 +64,7 @@ internal class DownloadViewModel(
         when (action) {
             is DownloadUiAction.SelectTab -> updateState { copy(activeTab = action.tab) }
             is DownloadUiAction.SelectFilter -> updateState { copy(mediaFilter = action.filter) }
+            is DownloadUiAction.SortChanged -> updateState { copy(sort = action.sort) }
             is DownloadUiAction.QueryChanged -> {
                 updateState { copy(localQuery = action.query) }
                 queryFlow.value = action.query

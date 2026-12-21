@@ -1,56 +1,78 @@
 package com.app.mrds.feature.download.presentation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.app.mrds.core.model.ArchiveAssetKind
+import com.app.mrds.core.domain.ArchiveFileSystem
+import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.model.DownloadedMediaItem
 import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.mvi.CollectEffect
+import com.app.mrds.core.ui.adaptive.PaneBackHandler
+import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.formatBytes
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -59,9 +81,17 @@ internal fun DownloadRoute(
     onOpenMedia: (postId: String, mediaId: String, isVideo: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DownloadViewModel = koinViewModel(),
+    files: ArchiveFileSystem = koinInject(),
+    loader: ArticleImageLoader = koinInject(),
+    onOpenDownloadSettings: (() -> Unit)? = null,
+    onOpenStorage: (() -> Unit)? = null,
+    onDetailVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val availableBytes by produceState<Long?>(initialValue = null, files) {
+        value = files.availableStorageBytes()
+    }
 
     CollectAppErrors(errors = viewModel.errors, snackbarHostState = snackbarHostState)
 
@@ -77,9 +107,22 @@ internal fun DownloadRoute(
         state = state,
         snackbarHostState = snackbarHostState,
         onAction = viewModel::onAction,
+        thumbnail = { ArchiveThumbnail(it, files, loader) },
+        availableBytes = availableBytes,
+        onOpenDownloadSettings = onOpenDownloadSettings,
+        onOpenStorage = onOpenStorage,
+        onDetailVisibilityChanged = onDetailVisibilityChanged,
         modifier = modifier,
     )
 }
+
+private sealed interface DownloadDialog {
+    data class ConfirmDeleteArchive(val postId: String) : DownloadDialog
+    data class ConfirmRemoveTask(val taskId: String) : DownloadDialog
+}
+
+/** 宽屏两栏的阈值：扣掉导航轨后的内容宽度低于它时退回单列逐级进入。 */
+private val TwoPaneMinContentWidthDp = 960
 
 @Composable
 internal fun DownloadScreen(
@@ -87,386 +130,576 @@ internal fun DownloadScreen(
     snackbarHostState: SnackbarHostState,
     onAction: (DownloadUiAction) -> Unit,
     modifier: Modifier = Modifier,
+    thumbnail: @Composable (String) -> Unit = {},
+    availableBytes: Long? = null,
+    onOpenDownloadSettings: (() -> Unit)? = null,
+    onOpenStorage: (() -> Unit)? = null,
+    onDetailVisibilityChanged: (Boolean) -> Unit = {},
 ) {
-    val scrollStates = rememberSaveableStateHolder()
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+    val layout = rememberWindowLayout()
+    val phone = layout.isCompactWidth
+    val twoPane = !phone && layout.contentWidthDp >= TwoPaneMinContentWidthDp
+
+    var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<DownloadDialog?>(null) }
+    var showStorage by remember { mutableStateOf(false) }
+    var showSettingsHint by remember { mutableStateOf(false) }
+
+    val visibleArchives = remember(state.archives, state.mediaFilter, state.sort) {
+        state.archives.filter { state.mediaFilter.matches(it) }.let { list ->
+            when (state.sort) {
+                DownloadSort.RECENT -> list.sortedByDescending { it.archivedAt }
+                DownloadSort.SIZE -> list.sortedByDescending { it.totalBytes }
+                DownloadSort.TITLE -> list.sortedBy { it.title }
+            }
+        }
+    }
+    val visibleTasks = remember(state.activeTasks, state.localQuery) {
+        val q = state.localQuery.trim()
+        if (q.isEmpty()) state.activeTasks else state.activeTasks.filter { it.title.contains(q, ignoreCase = true) }
+    }
+
+    val downloaded = state.activeTab == DownloadTopTab.DOWNLOADED
+    val chosenPost = if (downloaded) {
+        visibleArchives.firstOrNull { it.postId == selectedPostId }
+            ?: if (twoPane) visibleArchives.firstOrNull() else null
+    } else null
+    val chosenTask = if (!downloaded) {
+        visibleTasks.firstOrNull { it.taskId == selectedTaskId }
+            ?: if (twoPane) visibleTasks.firstOrNull() else null
+    } else null
+
+    // 手机上进到离线内容/任务详情时，外层要隐藏底部导航（定稿 phone-local / phone-queue 无底栏）。
+    val singlePaneDetailVisible = !twoPane && (chosenPost != null || chosenTask != null)
+    LaunchedEffect(singlePaneDetailVisible) { onDetailVisibilityChanged(singlePaneDetailVisible) }
+    PaneBackHandler(singlePaneDetailVisible) {
+        if (downloaded) selectedPostId = null else selectedTaskId = null
+    }
+
+    val downloadedListState = rememberLazyListState()
+    val queueListState = rememberLazyListState()
+    val listState = if (downloaded) downloadedListState else queueListState
+
+    // Index once per archive change, not once per visible row on every download progress update.
+    val covers = remember(state.images) { state.images.firstMediaByPost() }
+    val videos = remember(state.videos) { state.videos.firstMediaByPost() }
+
+    Box(
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+            .then(if (singlePaneDetailVisible || !phone) Modifier.navigationBarsPadding() else Modifier),
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            if (!singlePaneDetailVisible) {
+                Box(if (twoPane) Modifier.width(550.dp).fillMaxHeight() else Modifier.fillMaxSize()) {
+                    DownloadListContent(
+                        state, visibleArchives, visibleTasks, listState,
+                        covers = covers,
+                        compact = phone, twoPane = twoPane,
+                        selectedPostId = chosenPost?.postId, selectedTaskId = chosenTask?.taskId,
+                        searchOpen = searchOpen, thumbnail = thumbnail, availableBytes = availableBytes,
+                        onAction = onAction,
+                        onSelectPost = { selectedPostId = it },
+                        onSelectTask = { selectedTaskId = it },
+                        onSearchToggle = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) onAction(DownloadUiAction.QueryChanged(""))
+                        },
+                        onSettingsClick = { if (onOpenDownloadSettings != null) onOpenDownloadSettings() else showSettingsHint = true },
+                        onUsageClick = { if (onOpenStorage != null) onOpenStorage() else showStorage = true },
+                        onRequestDelete = { dialog = DownloadDialog.ConfirmDeleteArchive(it) },
+                        onRequestRemoveTask = { dialog = DownloadDialog.ConfirmRemoveTask(it) },
+                    )
+                }
+            }
+            if (twoPane) {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+            }
+            if (twoPane || singlePaneDetailVisible) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    when {
+                        chosenPost != null -> key(chosenPost.postId) {
+                            val cover = covers[chosenPost.postId]
+                            OfflineDetailPane(
+                                post = chosenPost,
+                                compact = !twoPane,
+                                thumbnail = thumbnail,
+                                coverPath = cover?.relativePath,
+                                firstImageMediaId = cover?.mediaId,
+                                firstVideoMediaId = videos[chosenPost.postId]?.mediaId,
+                                onBack = if (twoPane) null else ({ selectedPostId = null }),
+                                onAction = onAction,
+                                onRequestDelete = { dialog = DownloadDialog.ConfirmDeleteArchive(chosenPost.postId) },
+                                onReconcile = { onAction(DownloadUiAction.ReconcileAll) },
+                            )
+                        }
+                        chosenTask != null -> key(chosenTask.taskId) {
+                            TaskDetailPane(
+                                task = chosenTask,
+                                compact = !twoPane,
+                                thumbnail = thumbnail,
+                                coverPath = covers[chosenTask.postId]?.relativePath,
+                                onBack = if (twoPane) null else ({ selectedTaskId = null }),
+                                onAction = onAction,
+                                onRequestRemove = { dialog = DownloadDialog.ConfirmRemoveTask(chosenTask.taskId) },
+                            )
+                        }
+                        else -> EmptyState(
+                            title = if (downloaded) "选择一条下载查看内容" else "暂无下载任务",
+                            icon = AppIcons.Download,
+                        )
+                    }
+                }
+            }
+        }
+        SnackbarHost(
+            snackbarHostState,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+        )
+    }
+
+    when (val d = dialog) {
+        is DownloadDialog.ConfirmDeleteArchive -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("删除本地内容？") },
+            text = { Text("这篇文章和归档内的图片、视频将从本机删除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onAction(DownloadUiAction.DeleteArchive(d.postId))
+                    if (selectedPostId == d.postId) selectedPostId = null
+                    dialog = null
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("取消") } },
+        )
+        is DownloadDialog.ConfirmRemoveTask -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("移除下载任务？") },
+            text = { Text("未完成的下载将停止，并从队列移除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onAction(DownloadUiAction.RemoveTask(d.taskId))
+                    if (selectedTaskId == d.taskId) selectedTaskId = null
+                    dialog = null
+                }) { Text("移除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("取消") } },
+        )
+        null -> Unit
+    }
+
+    if (showStorage) {
+        AlertDialog(
+            onDismissRequest = { showStorage = false },
+            title = { Text("存储信息") },
+            text = {
+                Column {
+                    Text("已下载 ${state.downloadedCount} 项 · 已用 ${formatBytes(state.totalDownloadedBytes)}")
+                    Spacer(Modifier.height(6.dp))
+                    Text(if (availableBytes != null) "本机可用 ${formatBytes(availableBytes)}" else "本机可用空间暂不可用")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStorage = false }) { Text("好") } },
+        )
+    }
+    if (showSettingsHint) {
+        AlertDialog(
+            onDismissRequest = { showSettingsHint = false },
+            title = { Text("下载设置") },
+            text = { Text("下载设置位于「我的 → 设置 → 下载设置」。") },
+            confirmButton = { TextButton(onClick = { showSettingsHint = false }) { Text("好") } },
+        )
+    }
+}
+
+private fun List<DownloadedMediaItem>.firstMediaByPost(): Map<String, DownloadedMediaItem> =
+    buildMap {
+        for (item in this@firstMediaByPost) {
+            if (item.postId !in this) put(item.postId, item)
+        }
+    }
+
+@Composable
+private fun DownloadListContent(
+    state: DownloadUiState,
+    visibleArchives: List<OfflineArchive>,
+    visibleTasks: List<DownloadTask>,
+    listState: LazyListState,
+    covers: Map<String, DownloadedMediaItem>,
+    compact: Boolean,
+    twoPane: Boolean,
+    selectedPostId: String?,
+    selectedTaskId: String?,
+    searchOpen: Boolean,
+    thumbnail: @Composable (String) -> Unit,
+    availableBytes: Long?,
+    onAction: (DownloadUiAction) -> Unit,
+    onSelectPost: (String) -> Unit,
+    onSelectTask: (String) -> Unit,
+    onSearchToggle: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onUsageClick: () -> Unit,
+    onRequestDelete: (String) -> Unit,
+    onRequestRemoveTask: (String) -> Unit,
+) {
+    val downloaded = state.activeTab == DownloadTopTab.DOWNLOADED
+    Column(Modifier.fillMaxSize()) {
+        DownloadTopBar(compact, onSearchToggle, onSettingsClick)
+        DownloadTabsRow(
+            activeTab = state.activeTab,
+            downloadedCount = state.downloadedCount,
+            activeCount = state.activeTasks.size,
+            compact = compact,
+            onSelect = { onAction(DownloadUiAction.SelectTab(it)) },
+        )
+        if (searchOpen) {
+            DownloadSearchBox(
+                value = state.localQuery,
+                compact = compact,
+                onValueChange = { onAction(DownloadUiAction.QueryChanged(it)) },
+            )
+        }
+        if (downloaded) {
+            DownloadedFilterBar(
+                filter = state.mediaFilter,
+                sort = state.sort,
+                isReconciling = state.isReconciling,
+                compact = compact,
+                onFilter = { onAction(DownloadUiAction.SelectFilter(it)) },
+                onSort = { onAction(DownloadUiAction.SortChanged(it)) },
+                onReconcile = { onAction(DownloadUiAction.ReconcileAll) },
+            )
+        } else if (visibleTasks.isNotEmpty() || state.activeTasks.isNotEmpty()) {
+            QueueToolbar(tasks = state.activeTasks, compact = compact, onAction = onAction)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (downloaded) {
+                if (visibleArchives.isEmpty()) {
+                    val searching = state.localQuery.isNotBlank()
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyState(
+                            title = when {
+                                searching -> "没有匹配的下载"
+                                state.mediaFilter != DownloadedMediaFilter.ALL -> "还没有${state.mediaFilter.label}下载"
+                                else -> "还没有下载"
+                            },
+                            subtitle = if (searching) "试试其他关键词或切换类型" else "在文章中点击下载，即可离线查看",
+                            icon = if (searching) AppIcons.Search else AppIcons.Download,
+                            actionLabel = if (searching) "清除搜索" else null,
+                            onAction = if (searching) ({ onAction(DownloadUiAction.QueryChanged("")) }) else null,
+                        )
+                    }
+                } else {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        items(visibleArchives, key = { it.postId }, contentType = { "archive" }) { post ->
+                            DownloadedFileRow(
+                                post = post,
+                                compact = compact,
+                                selected = twoPane && post.postId == selectedPostId,
+                                coverPath = covers[post.postId]?.relativePath,
+                                thumbnail = thumbnail,
+                                onClick = { onSelectPost(post.postId) },
+                                onOpenPost = { onAction(DownloadUiAction.OpenPost(post.postId, post.title)) },
+                                onRequestDelete = { onRequestDelete(post.postId) },
+                                onReconcile = { onAction(DownloadUiAction.ReconcileAll) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                if (visibleTasks.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyState(
+                            title = if (state.localQuery.isNotBlank()) "没有匹配的下载任务" else "没有进行中的任务",
+                            subtitle = "已保存的内容可以在「已下载」中查看",
+                            icon = AppIcons.CheckCircle,
+                        )
+                    }
+                } else {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        items(visibleTasks, key = { it.taskId }, contentType = { "task" }) { task ->
+                            DownloadTaskRow(
+                                task = task,
+                                compact = compact,
+                                selected = twoPane && task.taskId == selectedTaskId,
+                                coverPath = covers[task.postId]?.relativePath,
+                                thumbnail = thumbnail,
+                                onClick = { onSelectTask(task.taskId) },
+                                onAction = onAction,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        DownloadUsageBar(
+            usedBytes = state.totalDownloadedBytes,
+            availableBytes = availableBytes,
+            compact = compact,
+            onClick = onUsageClick,
+        )
+    }
+}
+
+@Composable
+private fun DownloadTopBar(compact: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding()
+            .height(if (compact) 66.dp else 88.dp)
+            .padding(start = if (compact) 20.dp else 30.dp, end = if (compact) 8.dp else 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "下载中心",
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = if (compact) 26.sp else 28.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
+        )
+        IconButton(onClick = onSearch) {
+            AppIcon(AppIcons.Search, contentDescription = "搜索下载内容", tint = MaterialTheme.colorScheme.onSurface)
+        }
+        IconButton(onClick = onSettings) {
+            AppIcon(AppIcons.Settings, contentDescription = "下载设置", tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun DownloadTabsRow(
+    activeTab: DownloadTopTab,
+    downloadedCount: Int,
+    activeCount: Int,
+    compact: Boolean,
+    onSelect: (DownloadTopTab) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Row(
+            Modifier.fillMaxWidth().height(50.dp).padding(horizontal = if (compact) 24.dp else 30.dp),
+        ) {
+            DownloadTopTab.entries.forEach { tab ->
+                val active = tab == activeTab
+                val count = if (tab == DownloadTopTab.DOWNLOADED) downloadedCount else activeCount
+                Box(
+                    Modifier.weight(1f).fillMaxSize().clickable { onSelect(tab) },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "下载管理",
-                            style = MaterialTheme.typography.titleLarge,
+                            tab.label,
+                            color = if (active) colors.primary else colors.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         )
-                        IconButton(
-                            onClick = { onAction(DownloadUiAction.ReconcileAll) },
-                            enabled = !state.isReconciling,
-                        ) {
-                            AppIcon(AppIcons.Refresh, contentDescription = "校验完整性")
-                        }
-                    }
-
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        DownloadTopTab.entries.forEachIndexed { index, tab ->
-                            val label = if (tab == DownloadTopTab.ACTIVE && state.activeTasks.isNotEmpty()) {
-                                "${tab.label} (${state.activeTasks.size})"
-                            } else {
-                                tab.label
-                            }
-                            SegmentedButton(
-                                selected = state.activeTab == tab,
-                                onClick = { onAction(DownloadUiAction.SelectTab(tab)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, DownloadTopTab.entries.size),
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-
-                    if (state.activeTab == DownloadTopTab.DOWNLOADED) {
-                        OutlinedTextField(
-                            value = state.localQuery,
-                            onValueChange = { onAction(DownloadUiAction.QueryChanged(it)) },
-                            placeholder = { Text("离线检索本地已下载内容") },
-                            singleLine = true,
-                            leadingIcon = { AppIcon(AppIcons.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (state.localQuery.isNotEmpty()) {
-                                    IconButton(onClick = { onAction(DownloadUiAction.QueryChanged("")) }) {
-                                        AppIcon(AppIcons.Close, contentDescription = "清除")
-                                    }
-                                }
-                            },
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                        Text(
+                            count.toString(),
+                            color = if (active) colors.primary else colors.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DownloadedMediaFilter.entries.forEach { filter ->
-                                FilterChip(
-                                    selected = state.mediaFilter == filter,
-                                    onClick = { onAction(DownloadUiAction.SelectFilter(filter)) },
-                                    label = { Text(filter.label) },
-                                )
-                            }
-                        }
+                    }
+                    if (active) {
+                        Box(
+                            Modifier.align(Alignment.BottomCenter).width(84.dp).height(3.dp)
+                                .background(colors.primary, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
+                        )
                     }
                 }
             }
-        },
-    ) { innerPadding ->
-        val scrollKey = if (state.activeTab == DownloadTopTab.ACTIVE) "active" else state.mediaFilter.name
-        scrollStates.SaveableStateProvider(scrollKey) {
-            when (state.activeTab) {
-                DownloadTopTab.DOWNLOADED -> DownloadedContentList(
-                    state = state,
-                    onAction = onAction,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
-                DownloadTopTab.ACTIVE -> ActiveDownloadsList(
-                    tasks = state.activeTasks,
-                    onAction = onAction,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
-            }
         }
+        HorizontalDivider(color = colors.outlineVariant)
     }
 }
 
 @Composable
-private fun DownloadedContentList(
-    state: DownloadUiState,
-    onAction: (DownloadUiAction) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (state.mediaFilter) {
-        DownloadedMediaFilter.POST -> {
-            if (state.archives.isEmpty()) {
-                EmptyState(
-                    title = "暂无整帖离线归档",
-                    subtitle = "在帖子详情点击「下载」即可完整保存图文与视频供离线查看",
-                    icon = AppIcons.Download,
-                    modifier = modifier,
-                )
-            } else {
-                LazyColumn(
-                    modifier = modifier,
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    items(state.archives, key = { it.postId }) { archive ->
-                        ArchivePostRow(
-                            archive = archive,
-                            onClick = { onAction(DownloadUiAction.OpenPost(archive.postId, archive.title)) },
-                            onDelete = { onAction(DownloadUiAction.DeleteArchive(archive.postId)) },
-                        )
-                    }
-                }
-            }
-        }
-        DownloadedMediaFilter.VIDEO -> {
-            if (state.videos.isEmpty()) {
-                EmptyState(
-                    title = "暂无已下载视频",
-                    subtitle = "整帖归档里的视频也会自动汇聚到这里",
-                    icon = AppIcons.VideoLibrary,
-                    modifier = modifier,
-                )
-            } else {
-                LazyColumn(
-                    modifier = modifier,
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    items(state.videos, key = { "${it.postId}:${it.mediaId}" }) { item ->
-                        MediaAssetRow(
-                            item = item,
-                            onClick = {
-                                onAction(DownloadUiAction.OpenMedia(item.postId, item.mediaId, item.kind != ArchiveAssetKind.IMAGE))
-                            },
-                            onDelete = { onAction(DownloadUiAction.DeleteMediaAsset(item.postId, item.mediaId)) },
-                        )
-                    }
-                }
-            }
-        }
-        DownloadedMediaFilter.IMAGE -> {
-            if (state.images.isEmpty()) {
-                EmptyState(
-                    title = "暂无已下载图片",
-                    subtitle = "整帖归档里的图片也会自动汇聚到这里",
-                    icon = AppIcons.Image,
-                    modifier = modifier,
-                )
-            } else {
-                LazyColumn(
-                    modifier = modifier,
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    items(state.images, key = { "${it.postId}:${it.mediaId}" }) { item ->
-                        MediaAssetRow(
-                            item = item,
-                            onClick = {
-                                onAction(DownloadUiAction.OpenMedia(item.postId, item.mediaId, item.kind != ArchiveAssetKind.IMAGE))
-                            },
-                            onDelete = { onAction(DownloadUiAction.DeleteMediaAsset(item.postId, item.mediaId)) },
-                        )
-                    }
-                }
-            }
+private fun DownloadSearchBox(value: String, compact: Boolean, onValueChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focusRequester = remember { FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        try {
+            focusRequester.requestFocus()
+        } catch (_: Exception) {
+            // 无输入焦点环境（预览/无窗口）下忽略。
         }
     }
-}
-
-@Composable
-private fun ArchivePostRow(
-    archive: OfflineArchive,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = archive.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${formatBytes(archive.totalBytes)} · ${archive.imageCount} 图 ${archive.videoCount} 视频",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDelete) {
-                AppIcon(AppIcons.Close, contentDescription = "删除")
-            }
-        }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = ThemeExtras.semantic.hairlineDivider,
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = if (compact) 20.dp else 30.dp)
+            .padding(top = 15.dp)
+            .height(50.dp)
+            .background(colors.surfaceContainerLow, RoundedCornerShape(28.dp))
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(AppIcons.Search, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 16.sp, color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text("搜索下载内容", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                    }
+                    inner()
+                }
+            },
         )
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(28.dp)) {
+                AppIcon(AppIcons.Close, contentDescription = "清除搜索", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 
 @Composable
-private fun MediaAssetRow(
-    item: DownloadedMediaItem,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
+private fun DownloadedFilterBar(
+    filter: DownloadedMediaFilter,
+    sort: DownloadSort,
+    isReconciling: Boolean,
+    compact: Boolean,
+    onFilter: (DownloadedMediaFilter) -> Unit,
+    onSort: (DownloadSort) -> Unit,
+    onReconcile: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+        Modifier.fillMaxWidth().height(if (compact) 67.dp else 76.dp)
+            .padding(horizontal = if (compact) 20.dp else 30.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AppIcon(
-                symbol = if (item.kind == ArchiveAssetKind.IMAGE) AppIcons.Image else AppIcons.VideoLibrary,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+            DownloadedMediaFilter.entries.forEach { entry ->
+                FilterPill(entry.label, entry == filter) { onFilter(entry) }
+            }
+        }
+        SortMenu(sort, isReconciling, onSort, onReconcile)
+    }
+}
+
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.height(34.dp).clip(shape)
+            .background(if (selected) colors.primaryContainer else Color.Transparent)
+            .then(if (selected) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (selected) AppIcon(AppIcons.Check, null, Modifier.size(18.dp), tint = colors.onPrimaryContainer)
+            Text(
+                label,
+                color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = item.postTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${formatBytes(item.bytes)}${if (item.belongsToFullPost) " · 来自整帖归档" else ""}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDelete) {
-                AppIcon(AppIcons.Close, contentDescription = "删除")
+        }
+    }
+}
+
+@Composable
+private fun SortMenu(
+    sort: DownloadSort,
+    isReconciling: Boolean,
+    onSort: (DownloadSort) -> Unit,
+    onReconcile: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            if (isReconciling) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                AppIcon(AppIcons.SwapVert, contentDescription = "排序", tint = colors.onSurface)
             }
         }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = ThemeExtras.semantic.hairlineDivider,
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DownloadSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    trailingIcon = { if (option == sort) AppIcon(AppIcons.Check, null) },
+                    onClick = { open = false; onSort(option) },
+                )
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            DropdownMenuItem(
+                text = { Text(if (isReconciling) "正在校验完整性…" else "校验完整性") },
+                onClick = { open = false; onReconcile() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueToolbar(tasks: List<DownloadTask>, compact: Boolean, onAction: (DownloadUiAction) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val active = tasks.count { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED }
+    Row(
+        Modifier.fillMaxWidth().height(if (compact) 67.dp else 76.dp)
+            .padding(horizontal = if (compact) 20.dp else 30.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "$active 个任务正在下载",
+            Modifier.weight(1f),
+            color = colors.onSurface,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            if (active > 0) "全部暂停" else "全部继续",
+            color = colors.primary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onAction(if (active > 0) DownloadUiAction.PauseAll else DownloadUiAction.ResumeAll) }
+                .padding(horizontal = 4.dp, vertical = 8.dp),
         )
     }
 }
 
 @Composable
-private fun ActiveDownloadsList(
-    tasks: List<DownloadTask>,
-    onAction: (DownloadUiAction) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (tasks.isEmpty()) {
-        EmptyState(
-            title = "没有进行中的下载任务",
-            icon = AppIcons.CheckCircle,
-            modifier = modifier,
-        )
-        return
-    }
-    Column(modifier = modifier) {
+private fun DownloadUsageBar(usedBytes: Long, availableBytes: Long?, compact: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column {
+        HorizontalDivider(color = colors.outlineVariant)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.End,
+            Modifier.fillMaxWidth().height(if (compact) 52.dp else 64.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = if (compact) 20.dp else 30.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { onAction(DownloadUiAction.PauseAll) }) {
-                Text("全部暂停")
-            }
-            TextButton(onClick = { onAction(DownloadUiAction.ResumeAll) }) {
-                Text("全部继续")
-            }
-        }
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(tasks, key = { it.taskId }) { task ->
-                val progress = task.totalBytes?.takeIf { it > 0L }?.let { total ->
-                    (task.bytesDownloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = task.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = task.statusSummary(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        when (task.state) {
-                            DownloadState.RUNNING, DownloadState.QUEUED -> {
-                                IconButton(onClick = { onAction(DownloadUiAction.PauseTask(task.taskId)) }) {
-                                    AppIcon(AppIcons.Pause, contentDescription = "暂停")
-                                }
-                            }
-                            DownloadState.PAUSED -> {
-                                IconButton(onClick = { onAction(DownloadUiAction.ResumeTask(task.taskId)) }) {
-                                    AppIcon(AppIcons.PlayArrow, contentDescription = "继续")
-                                }
-                            }
-                            DownloadState.FAILED -> {
-                                IconButton(onClick = { onAction(DownloadUiAction.RetryTask(task.taskId)) }) {
-                                    AppIcon(AppIcons.Refresh, contentDescription = "重试")
-                                }
-                            }
-                            DownloadState.CANCELLED, DownloadState.COMPLETED -> Unit
-                        }
-                        IconButton(onClick = { onAction(DownloadUiAction.RemoveTask(task.taskId)) }) {
-                            AppIcon(AppIcons.Close, contentDescription = "移除")
-                        }
-                    }
-                    if (progress != null) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else if (task.state == DownloadState.RUNNING) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    thickness = 0.5.dp,
-                    color = ThemeExtras.semantic.hairlineDivider,
-                )
-            }
+            AppIcon(AppIcons.Folder, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                buildString {
+                    append("已用 ${formatBytes(usedBytes)}")
+                    if (availableBytes != null) append("　·　可用 ${formatBytes(availableBytes)}")
+                },
+                color = colors.onSurfaceVariant,
+                fontSize = if (compact) 13.sp else 14.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            AppIcon(AppIcons.ChevronRight, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
         }
     }
-}
-
-private fun DownloadTask.statusSummary(): String {
-    val stateLabel = when (state) {
-        DownloadState.QUEUED -> "等待中"
-        DownloadState.RUNNING -> "下载中"
-        DownloadState.PAUSED -> "已暂停"
-        DownloadState.COMPLETED -> "已完成"
-        DownloadState.FAILED -> failureReason ?: "下载失败"
-        DownloadState.CANCELLED -> "已取消"
-    }
-    val sizeLabel = if (totalBytes != null && totalBytes > 0L) {
-        "${formatBytes(bytesDownloaded)} / ${formatBytes(totalBytes)}"
-    } else {
-        formatBytes(bytesDownloaded)
-    }
-    return "$stateLabel · $sizeLabel"
 }
