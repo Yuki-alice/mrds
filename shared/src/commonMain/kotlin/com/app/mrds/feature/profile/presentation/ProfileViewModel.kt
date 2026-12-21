@@ -12,32 +12,29 @@ internal class ProfileViewModel(
     init {
         viewModelScope.launch {
             libraryRepository.getHistoryStream().collect { items ->
-                updateState {
-                    copy(
-                        recentHistory = items.take(10),
-                        historyCount = items.size,
-                    )
-                }
+                updateState { copy(history = items) }
             }
         }
         viewModelScope.launch {
             libraryRepository.getFavoritesStream().collect { items ->
-                updateState { copy(favoriteCount = items.size) }
+                updateState { copy(favorites = items) }
             }
         }
         viewModelScope.launch {
             libraryRepository.getWatchLaterStream().collect { items ->
-                updateState { copy(watchLaterCount = items.size) }
+                updateState { copy(watchLater = items) }
             }
         }
     }
 
     override fun onAction(action: ProfileUiAction) {
         when (action) {
+            is ProfileUiAction.SelectShelf -> updateState { copy(selectedShelf = action.shelf) }
             ProfileUiAction.OpenFavorites -> sendEffect(ProfileUiEffect.NavigateToFavorites)
             ProfileUiAction.OpenWatchLater -> sendEffect(ProfileUiEffect.NavigateToWatchLater)
             ProfileUiAction.OpenHistory -> sendEffect(ProfileUiEffect.NavigateToHistory)
             ProfileUiAction.OpenSettings -> sendEffect(ProfileUiEffect.NavigateToSettings)
+            ProfileUiAction.OpenDownloads -> sendEffect(ProfileUiEffect.NavigateToDownloads)
             is ProfileUiAction.OpenPost -> sendEffect(
                 ProfileUiEffect.NavigateToDetail(
                     postId = action.post.postId,
