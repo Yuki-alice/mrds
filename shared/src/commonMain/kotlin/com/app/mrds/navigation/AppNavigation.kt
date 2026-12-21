@@ -239,6 +239,7 @@ private fun appEntryProvider(
         FeedRoute(
             windowLayout = windowLayout,
             hasSideDetailOpen = split,
+            selectedPostId = if (split) (backStack.lastOrNull() as? PostDetailRoute)?.postId else null,
             onNavigateToSearch = onOpenSearch,
             onNavigateToDetail = onOpenDetail,
             onNavigateToDownloads = onOpenDownloads,

@@ -17,6 +17,7 @@ import org.koin.compose.viewmodel.koinViewModel
 internal fun FeedRoute(
     windowLayout: WindowLayout,
     hasSideDetailOpen: Boolean,
+    selectedPostId: String?,
     onNavigateToSearch: () -> Unit,
     onNavigateToDetail: (postId: String, title: String, coverUrl: String?) -> Unit,
     onNavigateToDownloads: () -> Unit,
@@ -50,6 +51,7 @@ internal fun FeedRoute(
 
     FeedScreen(
         state = state,
+        selectedPostId = selectedPostId,
         layout = feedLayout,
         imageLoader = imageLoader,
         snackbarHostState = snackbarHostState,

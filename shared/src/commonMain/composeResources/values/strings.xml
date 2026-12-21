@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Mrds</string>
+    <string name="close_channels">关闭频道选择</string>
+    <string name="feed_all_channels">全部频道</string>
+    <string name="feed_all">全部</string>
+    <string name="feed_latest">最新动态</string>
+    <string name="feed_search">搜索文章</string>
+    <string name="feed_search_hint">搜索标题、标签或作者</string>
+    <string name="feed_refresh">刷新</string>
+    <string name="feed_cards">大图卡片</string>
+    <string name="feed_list">紧凑列表</string>
+    <string name="feed_top">回到顶部</string>
+    <string name="post_hot">热门</string>
+</resources>

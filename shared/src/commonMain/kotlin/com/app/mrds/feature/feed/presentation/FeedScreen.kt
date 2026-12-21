@@ -1,38 +1,27 @@
 package com.app.mrds.feature.feed.presentation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -45,74 +34,64 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.app.mrds.core.media.ArticleImageLoader
-import com.app.mrds.core.model.Category
-import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.model.PostSummary
-import com.app.mrds.core.ui.component.CompactPostRow
-import com.app.mrds.core.ui.component.LargePostCard
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.OfflineState
+import com.app.mrds.core.ui.component.PostGridTile
+import com.app.mrds.core.ui.component.PostListRow
 import com.app.mrds.core.ui.component.PostListSkeleton
+import com.app.mrds.core.ui.component.PostRowStyle
+import com.app.mrds.core.ui.component.PostTileStyle
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlinx.coroutines.launch
+import mrds.shared.generated.resources.Res
+import mrds.shared.generated.resources.feed_top
+import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeedScreen(
     state: FeedUiState,
     layout: FeedLayout,
+    selectedPostId: String?,
     imageLoader: ArticleImageLoader,
     snackbarHostState: SnackbarHostState,
     onAction: (FeedUiAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollStates = rememberSaveableStateHolder()
-    var searchRowExpanded by rememberSaveable { mutableStateOf(true) }
     var showAllCategoriesSheet by remember { mutableStateOf(false) }
 
-    // Scroll collapses ONLY the search row while keeping the sticky category bar visible.
-    val scrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -14f) {
-                    searchRowExpanded = false
-                } else if (available.y > 14f) {
-                    searchRowExpanded = true
-                }
-                return Offset.Zero
-            }
-        }
+    val selectChannel: (String?) -> Unit = { slug ->
+        showAllCategoriesSheet = false
+        onAction(FeedUiAction.SelectCategory(slug))
     }
 
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(scrollConnection),
+        modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            FeedStickyHeader(
-                searchRowExpanded = searchRowExpanded,
-                cardMode = state.cardMode,
+            FeedHeader(
+                layout = layout,
                 categories = state.categories,
-                selectedCategorySlug = state.selectedCategorySlug,
-                onClickSearch = { onAction(FeedUiAction.ClickSearch) },
-                onToggleCardMode = { onAction(FeedUiAction.ToggleCardMode) },
-                onSelectCategory = { onAction(FeedUiAction.SelectCategory(it)) },
-                onShowAllCategories = { showAllCategoriesSheet = true },
+                selectedSlug = state.selectedCategorySlug,
+                cardMode = state.cardMode,
+                onSearch = { onAction(FeedUiAction.ClickSearch) },
+                onRefresh = { onAction(FeedUiAction.Refresh) },
+                onToggleMode = { onAction(FeedUiAction.ToggleCardMode) },
+                onSelect = selectChannel,
+                onShowChannels = { showAllCategoriesSheet = true },
             )
         },
     ) { innerPadding ->
@@ -172,16 +151,14 @@ internal fun FeedScreen(
                     }
                     else -> scrollStates.SaveableStateProvider("category:" + state.selectedCategorySlug.orEmpty()) {
                         FeedGrid(
-                            columns = layout.columns,
+                            layout = layout,
+                            selectedPostId = selectedPostId,
                             items = state.items,
-                            cardMode = state.cardMode,
-                            horizontalPaddingDp = layout.horizontalPaddingDp,
+                            imageLoader = imageLoader,
                             hasNextPage = state.hasNextPage,
                             isLoadingMore = state.isLoadingMore,
-                            imageLoader = imageLoader,
                             onPostClick = { onAction(FeedUiAction.OpenPost(it)) },
                             onLoadNextPage = { onAction(FeedUiAction.LoadNextPage) },
-                            onReachTop = { searchRowExpanded = true },
                         )
                     }
                 }
@@ -190,158 +167,13 @@ internal fun FeedScreen(
     }
 
     if (showAllCategoriesSheet) {
-        ModalBottomSheet(onDismissRequest = { showAllCategoriesSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "全部频道",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = state.selectedCategorySlug == null,
-                        onClick = {
-                            showAllCategoriesSheet = false
-                            onAction(FeedUiAction.SelectCategory(null))
-                        },
-                        label = { Text("全部") },
-                    )
-                    state.categories.forEach { category ->
-                        FilterChip(
-                            selected = state.selectedCategorySlug == category.slug,
-                            onClick = {
-                                showAllCategoriesSheet = false
-                                onAction(FeedUiAction.SelectCategory(category.slug))
-                            },
-                            label = { Text(category.name) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeedStickyHeader(
-    searchRowExpanded: Boolean,
-    cardMode: FeedCardMode,
-    categories: List<Category>,
-    selectedCategorySlug: String?,
-    onClickSearch: () -> Unit,
-    onToggleCardMode: () -> Unit,
-    onSelectCategory: (String?) -> Unit,
-    onShowAllCategories: () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding(),
-        ) {
-            AnimatedVisibility(
-                visible = searchRowExpanded,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        onClick = onClickSearch,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppIcon(
-                                symbol = AppIcons.Search,
-                                contentDescription = "搜索",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "搜索标题、标签或作者",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    IconButton(onClick = onToggleCardMode) {
-                        AppIcon(
-                            symbol = if (cardMode == FeedCardMode.COMPACT) {
-                                AppIcons.GridView
-                            } else {
-                                AppIcons.ViewList
-                            },
-                            contentDescription = if (cardMode == FeedCardMode.COMPACT) "切换大图卡片" else "切换紧凑列表",
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 16.dp, end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item(key = "__all__") {
-                        FilterChip(
-                            selected = selectedCategorySlug == null,
-                            onClick = { onSelectCategory(null) },
-                            label = { Text("全部") },
-                        )
-                    }
-                    items(
-                        items = categories,
-                        key = { it.slug },
-                    ) { category ->
-                        FilterChip(
-                            selected = selectedCategorySlug == category.slug,
-                            onClick = { onSelectCategory(category.slug) },
-                            label = { Text(category.name) },
-                        )
-                    }
-                }
-                if (categories.isNotEmpty()) {
-                    TextButton(
-                        onClick = onShowAllCategories,
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        Text("展开")
-                    }
-                }
-            }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = ThemeExtras.semantic.hairlineDivider,
-            )
-        }
+        ChannelSheet(
+            wide = !layout.isPhone,
+            categories = state.categories,
+            selectedSlug = state.selectedCategorySlug,
+            onDismiss = { showAllCategoriesSheet = false },
+            onSelect = selectChannel,
+        )
     }
 }
 
@@ -384,18 +216,34 @@ private fun OfflineQuickBanner(
     }
 }
 
+private data class FeedGridMetrics(
+    val columns: Int,
+    val horizontalPaddingDp: Int,
+    val topPaddingDp: Int,
+    val bottomPaddingDp: Int,
+    val horizontalGapDp: Int,
+    val verticalGapDp: Int,
+)
+
+private fun FeedLayout.gridMetrics(): FeedGridMetrics = when (arrangement) {
+    FeedArrangement.PHONE_GRID -> FeedGridMetrics(columns, 16, 16, 26, 14, 24)
+    FeedArrangement.PHONE_LIST -> FeedGridMetrics(1, 18, 0, 26, 0, 0)
+    FeedArrangement.WIDE_GRID -> FeedGridMetrics(columns, horizontalPaddingDp, 26, 44, 20, 30)
+    FeedArrangement.WIDE_LIST -> FeedGridMetrics(1, horizontalPaddingDp, 8, 50, 0, 0)
+    FeedArrangement.SPLIT_DUO -> FeedGridMetrics(2, 22, 20, 20, 16, 25)
+    FeedArrangement.SPLIT_COLUMN -> FeedGridMetrics(1, 0, 0, 24, 0, 0)
+}
+
 @Composable
-private fun FeedGrid(
-    columns: Int,
+private fun BoxScope.FeedGrid(
+    layout: FeedLayout,
+    selectedPostId: String?,
     items: List<PostSummary>,
-    cardMode: FeedCardMode,
-    horizontalPaddingDp: Int,
+    imageLoader: ArticleImageLoader,
     hasNextPage: Boolean,
     isLoadingMore: Boolean,
-    imageLoader: ArticleImageLoader,
     onPostClick: (PostSummary) -> Unit,
     onLoadNextPage: () -> Unit,
-    onReachTop: () -> Unit,
 ) {
     val gridState = rememberLazyGridState()
     val shouldLoadMore by remember {
@@ -405,70 +253,96 @@ private fun FeedGrid(
             gridState.isScrollInProgress && total > 0 && lastVisible >= total - 4
         }
     }
-    val atTop by remember {
-        derivedStateOf {
-            gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
-        }
-    }
-    LaunchedEffect(atTop) {
-        if (atTop) onReachTop()
-    }
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore && hasNextPage && !isLoadingMore) {
             onLoadNextPage()
         }
     }
 
-    val single = columns == 1
-    val large = cardMode == FeedCardMode.LARGE
+    val showTop by remember {
+        derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.row ?: 0) >= 3 }
+    }
+    val scope = rememberCoroutineScope()
+    val metrics = layout.gridMetrics()
+
     LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+        columns = GridCells.Fixed(metrics.columns),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = if (single && large) 16.dp else horizontalPaddingDp.dp,
-            vertical = if (single && !large) 4.dp else 12.dp,
+            start = metrics.horizontalPaddingDp.dp,
+            top = metrics.topPaddingDp.dp,
+            end = metrics.horizontalPaddingDp.dp,
+            bottom = metrics.bottomPaddingDp.dp,
         ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (single && !large) 0.dp else 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(metrics.horizontalGapDp.dp),
+        verticalArrangement = Arrangement.spacedBy(metrics.verticalGapDp.dp),
     ) {
-        items(
+        itemsIndexed(
             items = items,
-            key = { it.id },
-            contentType = { cardMode },
-        ) { post ->
-            if (single && !large) {
-                CompactPostRow(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    showDivider = post.id != items.last().id,
-                )
-            } else if (!large) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                ) {
-                    CompactPostRow(
-                        post = post,
-                        imageLoader = imageLoader,
-                        onClick = { onPostClick(post) },
-                        showDivider = false,
-                    )
+            key = { _, post -> post.id },
+            span = { index, _ ->
+                if (layout.arrangement == FeedArrangement.PHONE_GRID && index == 0) {
+                    GridItemSpan(maxLineSpan)
+                } else {
+                    GridItemSpan(1)
                 }
-            } else {
-                LargePostCard(
+            },
+            contentType = { _, _ -> layout.arrangement },
+        ) { index, post ->
+            when (layout.arrangement) {
+                FeedArrangement.PHONE_GRID -> PostGridTile(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    style = if (index == 0 || metrics.columns == 1) PostTileStyle.PHONE_FEATURED else PostTileStyle.PHONE,
+                    selected = post.id == selectedPostId,
+                )
+                FeedArrangement.WIDE_GRID -> PostGridTile(
+                    post = post,
+                    imageLoader = imageLoader,
+                    onClick = { onPostClick(post) },
+                    style = PostTileStyle.WIDE,
+                    selected = post.id == selectedPostId,
+                )
+                FeedArrangement.SPLIT_DUO -> PostGridTile(
+                    post = post,
+                    imageLoader = imageLoader,
+                    onClick = { onPostClick(post) },
+                    style = PostTileStyle.DUO,
+                    selected = post.id == selectedPostId,
+                )
+                FeedArrangement.WIDE_LIST -> PostListRow(
+                    post = post,
+                    imageLoader = imageLoader,
+                    onClick = { onPostClick(post) },
+                    style = PostRowStyle.WIDE,
+                    selected = post.id == selectedPostId,
+                    showDivider = index < items.lastIndex,
+                )
+                FeedArrangement.PHONE_LIST -> PostListRow(
+                    post = post,
+                    imageLoader = imageLoader,
+                    onClick = { onPostClick(post) },
+                    style = PostRowStyle.PHONE,
+                    selected = post.id == selectedPostId,
+                    showDivider = index < items.lastIndex,
+                )
+                FeedArrangement.SPLIT_COLUMN -> PostListRow(
+                    post = post,
+                    imageLoader = imageLoader,
+                    onClick = { onPostClick(post) },
+                    style = PostRowStyle.PANE,
+                    selected = post.id == selectedPostId,
+                    showDivider = index < items.lastIndex,
                 )
             }
         }
         if (isLoadingMore || hasNextPage) {
             item(
                 key = "__footer__",
-                span = { GridItemSpan(columns) },
+                contentType = "footer",
+                span = { GridItemSpan(maxLineSpan) },
             ) {
                 LoadMoreFooter(
                     isLoadingMore = isLoadingMore,
@@ -476,6 +350,14 @@ private fun FeedGrid(
                     onLoadMore = onLoadNextPage,
                 )
             }
+        }
+    }
+    AnimatedVisibility(
+        visible = showTop,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+    ) {
+        SmallFloatingActionButton(onClick = { scope.launch { gridState.animateScrollToItem(0) } }) {
+            AppIcon(AppIcons.ArrowUp, stringResource(Res.string.feed_top))
         }
     }
 }
