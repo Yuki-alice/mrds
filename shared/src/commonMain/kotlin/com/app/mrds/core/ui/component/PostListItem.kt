@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.PostSummary
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 
@@ -182,8 +182,8 @@ internal fun PostCoverThumbnail(
         contentAlignment = Alignment.Center,
     ) {
         if (coverUrl.isNullOrBlank()) {
-            Icon(
-                imageVector = AppIcons.Image,
+            AppIcon(
+                symbol = AppIcons.Image,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.size(28.dp),

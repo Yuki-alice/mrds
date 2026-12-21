@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -29,9 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 
 internal enum class WidthBucket {
@@ -68,7 +67,7 @@ internal fun rememberWindowLayout(): WindowLayout {
 
 internal enum class TopDestination(
     val label: String,
-    val icon: ImageVector,
+    val icon: AppIcons,
 ) {
     FEED("首页", AppIcons.Home),
     DOWNLOAD("下载", AppIcons.Download),
@@ -236,8 +235,8 @@ private fun DestinationIcon(
     tint: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
 ) {
     val icon: @Composable () -> Unit = {
-        Icon(
-            imageVector = destination.icon,
+        AppIcon(
+            symbol = destination.icon,
             contentDescription = destination.label,
             tint = tint,
             modifier = Modifier.size(22.dp),

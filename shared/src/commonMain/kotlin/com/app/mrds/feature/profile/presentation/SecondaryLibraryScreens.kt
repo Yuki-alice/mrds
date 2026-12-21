@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -24,6 +23,7 @@ import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.component.CompactPostRow
 import com.app.mrds.core.ui.component.EmptyState
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -109,7 +109,7 @@ private fun SecondaryLibraryHost(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
+                        AppIcon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = { Text(title) },

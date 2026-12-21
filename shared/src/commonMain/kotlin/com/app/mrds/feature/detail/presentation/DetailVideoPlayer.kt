@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +28,7 @@ import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.ui.component.media.VideoPlayerBox
 import com.app.mrds.core.ui.component.media.VideoDownloadControl
 import com.app.mrds.core.ui.component.media.VideoPlaybackConnection
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import org.openani.mediamp.MediampPlayer
 
@@ -137,8 +137,8 @@ private fun VideoPlayCard(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
-                    Icon(
-                        imageVector = AppIcons.PlayArrow,
+                    AppIcon(
+                        symbol = AppIcons.PlayArrow,
                         contentDescription = "播放视频",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(14.dp).size(32.dp),

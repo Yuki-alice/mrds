@@ -39,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -84,6 +83,7 @@ import com.app.mrds.core.ui.component.VerticalScrollbar
 import com.app.mrds.core.ui.component.PostListSkeleton
 import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenDialog
 import com.app.mrds.core.ui.component.media.formatDurationMs
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.core.ui.theme.tintColorSchemeForCover
@@ -111,7 +111,7 @@ internal fun CommentsPane(
                 style = MaterialTheme.typography.titleMedium,
             )
             IconButton(onClick = onClose) {
-                Icon(AppIcons.Close, contentDescription = "关闭评论")
+                AppIcon(AppIcons.Close, contentDescription = "关闭评论")
             }
         }
         HorizontalDivider(thickness = 0.5.dp, color = ThemeExtras.semantic.hairlineDivider)

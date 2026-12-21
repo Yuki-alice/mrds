@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +34,7 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.component.PostCoverThumbnail
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
@@ -229,7 +228,7 @@ private fun RecentHistoryCard(
 
 @Composable
 private fun ProfileEntryRow(
-    icon: ImageVector,
+    icon: AppIcons,
     title: String,
     count: Int?,
     onClick: () -> Unit,
@@ -237,8 +236,8 @@ private fun ProfileEntryRow(
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            Icon(
-                imageVector = icon,
+            AppIcon(
+                symbol = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -254,8 +253,8 @@ private fun ProfileEntryRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }
-                Icon(
-                    imageVector = AppIcons.ChevronRight,
+                AppIcon(
+                    symbol = AppIcons.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

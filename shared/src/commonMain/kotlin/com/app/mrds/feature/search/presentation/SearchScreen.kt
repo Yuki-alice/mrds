@@ -22,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,7 @@ import com.app.mrds.core.ui.component.CompactPostRow
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.PostListSkeleton
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
@@ -104,7 +104,7 @@ internal fun SearchScreen(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = { onAction(SearchUiAction.NavigateBack) }) {
-                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
+                        AppIcon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = {
@@ -120,11 +120,11 @@ internal fun SearchScreen(
                         trailingIcon = {
                             if (state.query.isNotEmpty()) {
                                 IconButton(onClick = { onAction(SearchUiAction.QueryChanged("")) }) {
-                                    Icon(AppIcons.Close, contentDescription = "清除")
+                                    AppIcon(AppIcons.Close, contentDescription = "清除")
                                 }
                             } else {
                                 IconButton(onClick = { onAction(SearchUiAction.SubmitSearch) }) {
-                                    Icon(AppIcons.Search, contentDescription = "搜索")
+                                    AppIcon(AppIcons.Search, contentDescription = "搜索")
                                 }
                             }
                         },
@@ -198,7 +198,7 @@ internal fun SearchScreen(
                                                 onClick = { onAction(SearchUiAction.RemoveRecent(term)) },
                                                 modifier = Modifier.size(18.dp),
                                             ) {
-                                                Icon(
+                                                AppIcon(
                                                     AppIcons.Close,
                                                     contentDescription = "删除",
                                                     modifier = Modifier.size(14.dp),

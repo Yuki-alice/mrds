@@ -39,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -84,6 +83,7 @@ import com.app.mrds.core.ui.component.VerticalScrollbar
 import com.app.mrds.core.ui.component.PostListSkeleton
 import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenDialog
 import com.app.mrds.core.ui.component.media.formatDurationMs
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.core.ui.theme.tintColorSchemeForCover
@@ -129,8 +129,8 @@ internal fun BottomExpressiveActionBar(
                         shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     ) {
-                        Icon(
-                            imageVector = if (state.isFavorite) AppIcons.Bookmark else AppIcons.BookmarkBorder,
+                        AppIcon(
+                            symbol = AppIcons.Bookmark, filled = state.isFavorite,
                             contentDescription = "收藏",
                             modifier = Modifier.size(18.dp),
                         )
@@ -146,8 +146,8 @@ internal fun BottomExpressiveActionBar(
                         shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     ) {
-                        Icon(
-                            imageVector = AppIcons.Schedule,
+                        AppIcon(
+                            symbol = AppIcons.Schedule,
                             contentDescription = "稍后看",
                             modifier = Modifier.size(18.dp),
                         )
@@ -163,8 +163,8 @@ internal fun BottomExpressiveActionBar(
                         shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     ) {
-                        Icon(
-                            imageVector = AppIcons.ChatBubble,
+                        AppIcon(
+                            symbol = AppIcons.ChatBubble,
                             contentDescription = state.comments?.let { "评论(${it.count})" } ?: "评论",
                             modifier = Modifier.size(18.dp),
                         )
@@ -185,8 +185,8 @@ internal fun BottomExpressiveActionBar(
                                 onClick = { onAction(DetailUiAction.DownloadFullPost) },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             ) {
-                                Icon(
-                                    imageVector = AppIcons.Download,
+                                AppIcon(
+                                    symbol = AppIcons.Download,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -199,8 +199,8 @@ internal fun BottomExpressiveActionBar(
                                 checked = downloadMenuExpanded,
                                 onCheckedChange = { downloadMenuExpanded = it },
                             ) {
-                                Icon(
-                                    imageVector = AppIcons.KeyboardArrowDown,
+                                AppIcon(
+                                    symbol = AppIcons.KeyboardArrowDown,
                                     contentDescription = "更多下载选项",
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -249,29 +249,29 @@ internal fun WideRightRailToolbar(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             IconButton(onClick = { onAction(DetailUiAction.ToggleFavorite) }) {
-                Icon(
-                    imageVector = if (state.isFavorite) AppIcons.Bookmark else AppIcons.BookmarkBorder,
+                AppIcon(
+                    symbol = AppIcons.Bookmark, filled = state.isFavorite,
                     contentDescription = "收藏",
                     tint = if (state.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = { onAction(DetailUiAction.ToggleWatchLater) }) {
-                Icon(
-                    imageVector = AppIcons.Schedule,
+                AppIcon(
+                    symbol = AppIcons.Schedule,
                     contentDescription = "稍后看",
                     tint = if (state.isWatchLater) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = { onAction(DetailUiAction.ToggleComments) }) {
-                Icon(
-                    imageVector = AppIcons.ChatBubble,
+                AppIcon(
+                    symbol = AppIcons.ChatBubble,
                     contentDescription = "评论",
                     tint = if (state.commentsOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = { onAction(DetailUiAction.ToggleFullscreen) }) {
-                Icon(
-                    imageVector = if (state.isImmersiveFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
+                AppIcon(
+                    symbol = if (state.isImmersiveFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
                     contentDescription = "全屏沉浸切换",
                 )
             }
@@ -279,10 +279,10 @@ internal fun WideRightRailToolbar(
             Box {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(onClick = { onAction(DetailUiAction.DownloadFullPost) }) {
-                        Icon(AppIcons.Download, contentDescription = "下载整帖")
+                        AppIcon(AppIcons.Download, contentDescription = "下载整帖")
                     }
                     IconButton(onClick = { downloadMenuExpanded = true }) {
-                        Icon(AppIcons.KeyboardArrowDown, contentDescription = "下载视频或图片")
+                        AppIcon(AppIcons.KeyboardArrowDown, contentDescription = "下载视频或图片")
                     }
                 }
                 DropdownMenu(

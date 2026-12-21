@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +29,7 @@ import com.app.mrds.core.ui.component.media.GalleryImage
 import com.app.mrds.core.ui.component.media.MediaGalleryViewer
 import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenContent
 import com.app.mrds.core.ui.component.media.VideoPlaybackConnection
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.koinInject
@@ -105,7 +105,7 @@ internal fun DownloadedMediaViewerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(AppIcons.ArrowBack, contentDescription = "返回", tint = Color.White)
+                    AppIcon(AppIcons.ArrowBack, contentDescription = "返回", tint = Color.White)
                 }
                 if (state.title.isNotBlank()) {
                     Text(

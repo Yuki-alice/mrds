@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -53,6 +52,7 @@ import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.formatBytes
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.feature.settings.navigation.SettingsSection
@@ -121,7 +121,7 @@ internal fun SettingsScreen(
                             }
                         },
                     ) {
-                        Icon(AppIcons.ArrowBack, contentDescription = "返回")
+                        AppIcon(AppIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 title = { Text(topBarTitle) },
@@ -222,7 +222,7 @@ private fun SettingsSectionList(
                     headlineContent = { Text(section.label) },
                     trailingContent = {
                         if (!highlightSelection) {
-                            Icon(AppIcons.ChevronRight, contentDescription = null)
+                            AppIcon(AppIcons.ChevronRight, contentDescription = null)
                         }
                     },
                 )

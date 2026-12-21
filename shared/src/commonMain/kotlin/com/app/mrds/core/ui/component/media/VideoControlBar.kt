@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -44,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import kotlinx.coroutines.delay
@@ -81,8 +81,8 @@ internal fun VideoControlBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { player.togglePlayWhenReady() }) {
-            Icon(
-                imageVector = if (state.playWhenReady) AppIcons.Pause else AppIcons.PlayArrow,
+            AppIcon(
+                symbol = if (state.playWhenReady) AppIcons.Pause else AppIcons.PlayArrow,
                 contentDescription = if (state.playWhenReady) "暂停" else "播放",
                 tint = Color.White,
             )
@@ -102,8 +102,8 @@ internal fun VideoControlBar(
         Text(formatDurationMs(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
         PlaybackSpeedButton(player = player, tint = Color.White)
         IconButton(onClick = onToggleFullscreen) {
-            Icon(
-                imageVector = if (isFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
+            AppIcon(
+                symbol = if (isFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
                 contentDescription = if (isFullscreen) "退出全屏" else "全屏播放",
                 tint = Color.White,
             )
@@ -159,7 +159,7 @@ internal fun VideoDownloadControl(
 ) {
     when (task?.state) {
         DownloadState.COMPLETED -> Box(modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(AppIcons.CheckCircle, contentDescription = "视频已下载", tint = tint)
+            AppIcon(AppIcons.CheckCircle, contentDescription = "视频已下载", tint = tint)
         }
         DownloadState.RUNNING, DownloadState.QUEUED, DownloadState.PAUSED -> Box(
             modifier.size(40.dp),
@@ -168,7 +168,7 @@ internal fun VideoDownloadControl(
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = tint)
         }
         else -> IconButton(onClick = onDownload, modifier = modifier) {
-            Icon(AppIcons.Download, contentDescription = "下载视频", tint = tint)
+            AppIcon(AppIcons.Download, contentDescription = "下载视频", tint = tint)
         }
     }
 }

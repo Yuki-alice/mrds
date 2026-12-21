@@ -29,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -66,6 +65,7 @@ import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.OfflineState
 import com.app.mrds.core.ui.component.PostListSkeleton
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 
@@ -273,8 +273,8 @@ private fun FeedStickyHeader(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = AppIcons.Search,
+                            AppIcon(
+                                symbol = AppIcons.Search,
                                 contentDescription = "搜索",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -287,9 +287,9 @@ private fun FeedStickyHeader(
                         }
                     }
                     IconButton(onClick = onToggleCardMode) {
-                        Icon(
-                            imageVector = if (cardMode == FeedCardMode.COMPACT) {
-                                AppIcons.ViewAgenda
+                        AppIcon(
+                            symbol = if (cardMode == FeedCardMode.COMPACT) {
+                                AppIcons.GridView
                             } else {
                                 AppIcons.ViewList
                             },
@@ -365,8 +365,8 @@ private fun OfflineQuickBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = AppIcons.WifiOff,
+                AppIcon(
+                    symbol = AppIcons.WifiOff,
                     contentDescription = null,
                     tint = ThemeExtras.semantic.warningContent,
                     modifier = Modifier.size(18.dp),

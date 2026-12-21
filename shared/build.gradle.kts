@@ -61,6 +61,8 @@ tasks.withType<Test>().configureEach {
 
 kotlin {
     android {
+        // Package Compose resources (including the icon font) in the Android app.
+        androidResources.enable = true
         withHostTest {}
     }
 

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.ui.component.ArticleZoomImage
 import com.app.mrds.core.ui.component.rememberArticleZoomState
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import io.github.vinceglb.filekit.PlatformFile
@@ -77,7 +77,7 @@ internal fun MediaGalleryViewer(
                 onClick = onClose,
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
             ) {
-                Icon(AppIcons.Close, contentDescription = "关闭图片", tint = Color.White)
+                AppIcon(AppIcons.Close, contentDescription = "关闭图片", tint = Color.White)
             }
         }
         if (images.size > 1) {
@@ -95,7 +95,7 @@ internal fun MediaGalleryViewer(
                         }
                     },
                 ) {
-                    Icon(AppIcons.ArrowBack, contentDescription = "上一张", tint = Color.White)
+                    AppIcon(AppIcons.ArrowBack, contentDescription = "上一张", tint = Color.White)
                 }
                 Text(
                     text = "${pagerState.currentPage + 1} / ${images.size}",
@@ -110,7 +110,7 @@ internal fun MediaGalleryViewer(
                         }
                     },
                 ) {
-                    Icon(AppIcons.ChevronRight, contentDescription = "下一张", tint = Color.White)
+                    AppIcon(AppIcons.ChevronRight, contentDescription = "下一张", tint = Color.White)
                 }
             }
         }

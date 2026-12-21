@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -44,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import kotlinx.coroutines.delay
@@ -68,7 +68,7 @@ internal fun VideoPlayerStatusOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(AppIcons.ErrorOutline, contentDescription = null, tint = Color.White)
+                AppIcon(AppIcons.ErrorOutline, contentDescription = null, tint = Color.White)
                 Text("视频加载失败", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = onRetry) { Text("重试") }
             }

@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -44,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import kotlinx.coroutines.delay
@@ -168,7 +168,7 @@ internal fun VideoPlayerBox(
                 },
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
             ) {
-                Icon(AppIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
+                AppIcon(AppIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
             }
             if (!playerState.playWhenReady && playerState.mediaStatus == MediaStatus.Ready) {
                 IconButton(
@@ -181,7 +181,7 @@ internal fun VideoPlayerBox(
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .size(60.dp),
                 ) {
-                    Icon(AppIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(36.dp))
+                    AppIcon(AppIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
             if (restartHintVisible) {

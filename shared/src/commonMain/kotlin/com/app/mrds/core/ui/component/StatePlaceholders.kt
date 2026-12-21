@@ -14,16 +14,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 
 @Composable
@@ -84,7 +83,7 @@ internal fun PostListSkeleton(
 internal fun EmptyState(
     title: String,
     subtitle: String? = null,
-    icon: ImageVector = AppIcons.Description,
+    icon: AppIcons = AppIcons.Description,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -140,7 +139,7 @@ internal fun OfflineState(
 
 @Composable
 private fun StateMessageContainer(
-    icon: ImageVector,
+    icon: AppIcons,
     title: String,
     subtitle: String?,
     primaryActionLabel: String?,
@@ -156,8 +155,8 @@ private fun StateMessageContainer(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = icon,
+        AppIcon(
+            symbol = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(44.dp),

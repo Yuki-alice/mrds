@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +48,7 @@ import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.formatBytes
+import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import org.koin.compose.viewmodel.koinViewModel
@@ -115,7 +115,7 @@ internal fun DownloadScreen(
                             onClick = { onAction(DownloadUiAction.ReconcileAll) },
                             enabled = !state.isReconciling,
                         ) {
-                            Icon(AppIcons.Refresh, contentDescription = "校验完整性")
+                            AppIcon(AppIcons.Refresh, contentDescription = "校验完整性")
                         }
                     }
 
@@ -141,11 +141,11 @@ internal fun DownloadScreen(
                             onValueChange = { onAction(DownloadUiAction.QueryChanged(it)) },
                             placeholder = { Text("离线检索本地已下载内容") },
                             singleLine = true,
-                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                            leadingIcon = { AppIcon(AppIcons.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (state.localQuery.isNotEmpty()) {
                                     IconButton(onClick = { onAction(DownloadUiAction.QueryChanged("")) }) {
-                                        Icon(AppIcons.Close, contentDescription = "清除")
+                                        AppIcon(AppIcons.Close, contentDescription = "清除")
                                     }
                                 }
                             },
@@ -300,7 +300,7 @@ private fun ArchivePostRow(
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(AppIcons.DeleteOutline, contentDescription = "删除")
+                AppIcon(AppIcons.Close, contentDescription = "删除")
             }
         }
         HorizontalDivider(
@@ -325,8 +325,8 @@ private fun MediaAssetRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = if (item.kind == ArchiveAssetKind.IMAGE) AppIcons.Image else AppIcons.VideoLibrary,
+            AppIcon(
+                symbol = if (item.kind == ArchiveAssetKind.IMAGE) AppIcons.Image else AppIcons.VideoLibrary,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),
@@ -346,7 +346,7 @@ private fun MediaAssetRow(
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(AppIcons.DeleteOutline, contentDescription = "删除")
+                AppIcon(AppIcons.Close, contentDescription = "删除")
             }
         }
         HorizontalDivider(
@@ -416,23 +416,23 @@ private fun ActiveDownloadsList(
                         when (task.state) {
                             DownloadState.RUNNING, DownloadState.QUEUED -> {
                                 IconButton(onClick = { onAction(DownloadUiAction.PauseTask(task.taskId)) }) {
-                                    Icon(AppIcons.Pause, contentDescription = "暂停")
+                                    AppIcon(AppIcons.Pause, contentDescription = "暂停")
                                 }
                             }
                             DownloadState.PAUSED -> {
                                 IconButton(onClick = { onAction(DownloadUiAction.ResumeTask(task.taskId)) }) {
-                                    Icon(AppIcons.PlayArrow, contentDescription = "继续")
+                                    AppIcon(AppIcons.PlayArrow, contentDescription = "继续")
                                 }
                             }
                             DownloadState.FAILED -> {
                                 IconButton(onClick = { onAction(DownloadUiAction.RetryTask(task.taskId)) }) {
-                                    Icon(AppIcons.Refresh, contentDescription = "重试")
+                                    AppIcon(AppIcons.Refresh, contentDescription = "重试")
                                 }
                             }
                             DownloadState.CANCELLED, DownloadState.COMPLETED -> Unit
                         }
                         IconButton(onClick = { onAction(DownloadUiAction.RemoveTask(task.taskId)) }) {
-                            Icon(AppIcons.Close, contentDescription = "移除")
+                            AppIcon(AppIcons.Close, contentDescription = "移除")
                         }
                     }
                     if (progress != null) {
