@@ -121,6 +121,7 @@ kotlin {
             implementation(libs.connectivity.device)
             implementation(libs.media3.hls)
             implementation(libs.media3.okhttp)
+            implementation(libs.compose.uiToolingPreview)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
