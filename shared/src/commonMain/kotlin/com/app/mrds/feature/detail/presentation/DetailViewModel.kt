@@ -7,6 +7,8 @@ import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.AnchorRestoreMode
+import com.app.mrds.core.model.ArchiveAsset
+import com.app.mrds.core.model.ArchiveAssetKind
 import com.app.mrds.core.model.ArchiveIntegrity
 import com.app.mrds.core.model.PlaybackCheckpoint
 import com.app.mrds.core.model.PostBlock
@@ -80,7 +82,7 @@ internal class DetailViewModel(
                     currentState.anchorRestoreMode == AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY
                 ) {
                     autoAnchorApplied = true
-                    sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId))
+                    sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId, anchor.offsetFraction))
                 }
             }
         }
@@ -117,6 +119,12 @@ internal class DetailViewModel(
             DetailUiAction.DownloadVideosOnly -> enqueueVideosOnly()
             DetailUiAction.DownloadImagesOnly -> enqueueImagesOnly()
             is DetailUiAction.DownloadVideo -> downloadVideo(action.mediaId)
+            is DetailUiAction.DownloadImage -> downloadImage(action.mediaId)
+            is DetailUiAction.SetBodyTextSize -> {
+                viewModelScope.launch {
+                    preferencesRepository.updatePreferences { it.copy(bodyTextSizeSp = action.sp) }
+                }
+            }
             is DetailUiAction.OpenTag -> sendEffect(DetailUiEffect.OpenTagList(action.slug, action.label))
             is DetailUiAction.OpenCategory -> sendEffect(DetailUiEffect.OpenCategoryList(action.slug, action.name))
             is DetailUiAction.OpenAuthor -> sendEffect(DetailUiEffect.OpenAuthorList(action.authorId, action.name))
@@ -235,12 +243,21 @@ internal class DetailViewModel(
 
     private suspend fun applyLoadedDetail(
         detail: PostDetail,
-        assets: Map<String, com.app.mrds.core.model.ArchiveAsset>,
+        assets: Map<String, ArchiveAsset>,
     ) {
+        val localImages = buildMap {
+            for (image in detail.blocks.filterIsInstance<PostBlock.Image>()) {
+                val asset = assets[image.mediaId] ?: continue
+                // Image IDs can be positional. A refreshed article may have reordered the images.
+                if (asset.kind != ArchiveAssetKind.IMAGE || asset.sourceUrl != image.url) continue
+                resolveOfflinePath(asset)?.let { put(image.mediaId, it) }
+            }
+        }
         updateState {
             copy(
                 detail = detail,
                 offlineAssets = assets,
+                localImagePaths = localImages,
                 isLoading = false,
                 blockingErrorMessage = null,
             )
@@ -251,7 +268,7 @@ internal class DetailViewModel(
             currentState.anchorRestoreMode == AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY
         ) {
             autoAnchorApplied = true
-            sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId))
+            sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId, anchor.offsetFraction))
         }
         runGuarded(onError = ::emitError) {
             libraryRepository.recordHistory(detail.toPostSummary(currentState.initialCoverUrl))
@@ -338,9 +355,22 @@ internal class DetailViewModel(
         }
     }
 
+    private fun downloadImage(mediaId: String) {
+        val post = currentState.detail ?: return
+        val block = post.blocks.filterIsInstance<PostBlock.Image>().firstOrNull { it.mediaId == mediaId }
+        if (block == null) {
+            sendEffect(DetailUiEffect.ShowMessage("当前帖子不含该图片"))
+            return
+        }
+        launchGuarded(onError = ::emitError) {
+            downloadRepository.enqueueImage(post, mediaId)
+            sendEffect(DetailUiEffect.ShowMessage("已加入图片下载队列"))
+        }
+    }
+
     private fun retryVideo() {
         val session = currentState.activeVideo ?: return
-        if (currentState.offlineAssets.containsKey(session.mediaId)) {
+        if (session.uri.startsWith("file:")) {
             updateState { copy(videoReloadToken = videoReloadToken + 1) }
             return
         }
@@ -360,8 +390,8 @@ internal class DetailViewModel(
 
     private fun handleVideoClick(mediaId: String, fallbackUrl: String) {
         viewModelScope.launch {
-            val asset = currentState.offlineAssets[mediaId]
-            val resolvedUri = asset?.let { resolveOfflineVideoUri(it) } ?: fallbackUrl
+            val asset = currentState.offlineAssets[mediaId]?.takeUnless { it.kind == ArchiveAssetKind.IMAGE }
+            val resolvedUri = asset?.let { resolveOfflinePath(it) }?.toFileUri() ?: fallbackUrl
             if (resolvedUri.isBlank()) {
                 sendEffect(DetailUiEffect.ShowMessage("暂无可播放的视频源"))
                 return@launch
@@ -427,12 +457,17 @@ internal class DetailViewModel(
         }
     }
 
-    private suspend fun resolveOfflineVideoUri(asset: com.app.mrds.core.model.ArchiveAsset): String? {
-        // relativePath 才是可播放的本地媒体文件（HLS 的 index.m3u8 / MP4 的 video.mp4）；
-        // manifestPath 是校验清单 JSON，不能当媒体地址用。
+    private suspend fun resolveOfflinePath(asset: ArchiveAsset): String? {
+        val files = archiveFileSystem ?: return null
+        // Use the image, HLS index or MP4 itself, never the JSON verification manifest.
         val relative = asset.relativePath.takeIf { it.isNotBlank() } ?: return null
-        val absolute = runCatching { archiveFileSystem?.resolveAbsolutePath(relative) }.getOrNull() ?: return null
-        return absolute.toFileUri()
+        return try {
+            if (files.exists(relative)) files.resolveAbsolutePath(relative) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun selectVideoSourceUrl(video: PostBlock.Video): String {

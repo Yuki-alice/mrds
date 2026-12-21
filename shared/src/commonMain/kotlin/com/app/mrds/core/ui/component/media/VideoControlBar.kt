@@ -46,6 +46,7 @@ import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -54,7 +55,6 @@ import org.openani.mediamp.compose.MediampPlayerSurface
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.isLoadingOrBuffering
 import org.openani.mediamp.togglePlayWhenReady
-import kotlin.math.abs
 
 @Composable
 internal fun VideoControlBar(
@@ -83,6 +83,7 @@ internal fun VideoControlBar(
         IconButton(onClick = { player.togglePlayWhenReady() }) {
             AppIcon(
                 symbol = if (state.playWhenReady) AppIcons.Pause else AppIcons.PlayArrow,
+                filled = true,
                 contentDescription = if (state.playWhenReady) "暂停" else "播放",
                 tint = Color.White,
             )
@@ -103,7 +104,7 @@ internal fun VideoControlBar(
         PlaybackSpeedButton(player = player, tint = Color.White)
         IconButton(onClick = onToggleFullscreen) {
             AppIcon(
-                symbol = if (isFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
+                symbol = if (isFullscreen) AppIcons.CloseFullscreen else AppIcons.Fullscreen,
                 contentDescription = if (isFullscreen) "退出全屏" else "全屏播放",
                 tint = Color.White,
             )

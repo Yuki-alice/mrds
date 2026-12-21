@@ -38,6 +38,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -46,6 +53,7 @@ import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -54,7 +62,6 @@ import org.openani.mediamp.compose.MediampPlayerSurface
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.isLoadingOrBuffering
 import org.openani.mediamp.togglePlayWhenReady
-import kotlin.math.abs
 
 /**
  * 详情内联视频框：surface + 控件层。参数全部为通用值，不依赖任何 feature 的 UiState。
@@ -71,6 +78,7 @@ internal fun VideoPlayerBox(
     onClose: () -> Unit,
     onSaveCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp = 5.dp,
 ) {
     val playerState by player.state.collectAsState()
     val properties by player.mediaProperties.collectAsState()
@@ -101,8 +109,29 @@ internal fun VideoPlayerBox(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .background(Color.Black)
+            .semantics {
+                contentDescription = "视频播放器"
+                stateDescription = if (playerState.playWhenReady) "播放中" else "已暂停"
+                onClick(label = if (controlsVisible) "隐藏播放控件" else "显示播放控件") {
+                    if (controlsVisible) {
+                        controlsVisible = false
+                    } else {
+                        controlsVisible = true
+                        controlsEpoch += 1
+                    }
+                    true
+                }
+                customActions = listOf(
+                    CustomAccessibilityAction(if (playerState.playWhenReady) "暂停" else "播放") {
+                        player.togglePlayWhenReady()
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    },
+                )
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
@@ -181,7 +210,7 @@ internal fun VideoPlayerBox(
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .size(60.dp),
                 ) {
-                    AppIcon(AppIcons.PlayArrow, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(36.dp))
+                    AppIcon(AppIcons.PlayArrow, filled = true, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
             if (restartHintVisible) {

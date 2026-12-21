@@ -45,6 +45,7 @@ import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -53,7 +54,6 @@ import org.openani.mediamp.compose.MediampPlayerSurface
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.isLoadingOrBuffering
 import org.openani.mediamp.togglePlayWhenReady
-import kotlin.math.abs
 
 internal fun formatDurationMs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)

@@ -3,6 +3,7 @@ package com.app.mrds.feature.detail.presentation
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ internal fun DetailRoute(
     onBack: () -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
     onOpenTopic: (TopicKind, slug: String, title: String) -> Unit,
+    onCommentsOpenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DetailViewModel = koinViewModel(
         key = "detail-$postId",
@@ -35,6 +37,9 @@ internal fun DetailRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // 宽屏分栏下打开评论时通知外层收起左侧列表（保持导航轨），关闭时恢复分栏。
+    LaunchedEffect(state.commentsOpen) { onCommentsOpenChanged(state.commentsOpen) }
 
     CollectAppErrors(errors = viewModel.errors, snackbarHostState = snackbarHostState)
 
@@ -53,6 +58,13 @@ internal fun DetailRoute(
                 val index = viewModel.state.value.detail?.blocks?.indexOfFirst { it.blockId == effect.blockId } ?: -1
                 if (index >= 0 && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
                     listState.scrollToItem(index + 1)
+                    if (effect.offsetFraction > 0f) {
+                        val blockSize = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == index + 1 }?.size ?: 0
+                        if (blockSize > 0) {
+                            listState.scrollToItem(index + 1, (blockSize * effect.offsetFraction).toInt())
+                        }
+                    }
                 }
             }
         }

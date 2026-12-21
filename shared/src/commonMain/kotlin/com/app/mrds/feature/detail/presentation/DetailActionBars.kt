@@ -1,230 +1,166 @@
 package com.app.mrds.feature.detail.presentation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalToggleButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
-import com.app.mrds.core.media.ArticleImageLoader
-import com.app.mrds.core.model.CommentList
-import com.app.mrds.core.model.PostBlock
-import com.app.mrds.core.model.PostComment
-import com.app.mrds.core.ui.adaptive.WindowLayout
-import com.app.mrds.core.ui.component.ArticleZoomImage
-import com.app.mrds.core.ui.component.media.GalleryImage
-import com.app.mrds.core.ui.component.media.MediaGalleryViewer
-import com.app.mrds.core.ui.component.EmptyState
-import com.app.mrds.core.ui.component.ErrorState
-import com.app.mrds.core.ui.component.VerticalScrollbar
-import com.app.mrds.core.ui.component.PostListSkeleton
-import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenDialog
-import com.app.mrds.core.ui.component.media.formatDurationMs
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
-import com.app.mrds.core.ui.theme.tintColorSchemeForCover
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
-import org.openani.mediamp.compose.rememberMediampPlayer
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+// Space after the final block lets it scroll completely clear of the floating controls.
+internal val ReaderToolbarClearance = 88.dp
+
+/**
+ * 悬浮阅读工具栏（flow.js tools() / style.css .tools）：
+ * 相对正文窗格底部居中，底部 24（手机 31），高 62（手机 60），圆角 35，浮层色 + 阴影。
+ * [返回] | [收藏][稍后看][评论][专注阅读(宽屏 read)] [下载组 下载 + chevron 下拉]。
+ */
 @Composable
-internal fun BottomExpressiveActionBar(
+internal fun FloatingReaderToolbar(
     state: DetailUiState,
+    isCompact: Boolean,
     onAction: (DetailUiAction) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var downloadMenuExpanded by remember { mutableStateOf(false) }
+    var downloadMenu by remember(state.postId) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.background.luminance() < 0.5f
+    val floatColor = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainer
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.27f)
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp,
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth().padding(bottom = if (isCompact) 31.dp else 24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
+        val mergeDownload = maxWidth < 336.dp
+        Surface(
+            shape = RoundedCornerShape(35.dp),
+            color = floatColor,
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = 8.dp,
+            tonalElevation = 0.dp,
+            modifier = Modifier.height(if (isCompact) 60.dp else 62.dp),
         ) {
-            val showLabels = maxWidth >= 420.dp
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 10.dp).fillMaxHeight(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilledTonalToggleButton(
-                        checked = state.isFavorite,
-                        onCheckedChange = { onAction(DetailUiAction.ToggleFavorite) },
-                        modifier = Modifier.weight(1f),
-                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                    ) {
-                        AppIcon(
-                            symbol = AppIcons.Bookmark, filled = state.isFavorite,
-                            contentDescription = "收藏",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (showLabels) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("收藏", maxLines = 1)
-                        }
-                    }
-                    FilledTonalToggleButton(
-                        checked = state.isWatchLater,
-                        onCheckedChange = { onAction(DetailUiAction.ToggleWatchLater) },
-                        modifier = Modifier.weight(1f),
-                        shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                    ) {
-                        AppIcon(
-                            symbol = AppIcons.Schedule,
-                            contentDescription = "稍后看",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (showLabels) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("稍后看", maxLines = 1)
-                        }
-                    }
-                    FilledTonalToggleButton(
-                        checked = state.commentsOpen,
-                        onCheckedChange = { onAction(DetailUiAction.ToggleComments) },
-                        modifier = Modifier.weight(1f),
-                        shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                    ) {
-                        AppIcon(
-                            symbol = AppIcons.ChatBubble,
-                            contentDescription = state.comments?.let { "评论(${it.count})" } ?: "评论",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (showLabels) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(state.comments?.let { "评论(${it.count})" } ?: "评论", maxLines = 1)
-                        } else if (state.comments != null) {
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("${state.comments.count}", maxLines = 1)
-                        }
-                    }
-                }
-
-                Box {
-                    SplitButtonLayout(
-                        leadingButton = {
-                            SplitButtonDefaults.TonalLeadingButton(
-                                onClick = { onAction(DetailUiAction.DownloadFullPost) },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                AppIcon(
-                                    symbol = AppIcons.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("下载", maxLines = 1)
-                            }
-                        },
-                        trailingButton = {
-                            SplitButtonDefaults.TonalTrailingButton(
-                                checked = downloadMenuExpanded,
-                                onCheckedChange = { downloadMenuExpanded = it },
-                            ) {
-                                AppIcon(
-                                    symbol = AppIcons.KeyboardArrowDown,
-                                    contentDescription = "更多下载选项",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        },
+                ToolbarIconAction(
+                    icon = AppIcons.ArrowBack,
+                    contentDescription = "返回",
+                    iconSize = 23,
+                    onClick = { onAction(DetailUiAction.NavigateBack) },
+                )
+                ToolbarDivider()
+                ToolbarIconAction(
+                    icon = AppIcons.Bookmark,
+                    filled = state.isFavorite,
+                    contentDescription = if (state.isFavorite) "取消收藏" else "收藏",
+                    iconSize = 21,
+                    tint = if (state.isFavorite) colors.primary else colors.onSurface,
+                    onClick = { onAction(DetailUiAction.ToggleFavorite) },
+                )
+                ToolbarIconAction(
+                    icon = AppIcons.Schedule,
+                    filled = state.isWatchLater,
+                    contentDescription = "稍后看",
+                    iconSize = 22,
+                    tint = if (state.isWatchLater) colors.primary else colors.onSurface,
+                    onClick = { onAction(DetailUiAction.ToggleWatchLater) },
+                )
+                ToolbarIconAction(
+                    icon = AppIcons.ChatBubble,
+                    filled = state.commentsOpen,
+                    contentDescription = "评论",
+                    iconSize = 22,
+                    tint = if (state.commentsOpen) colors.onPrimaryContainer else colors.onSurface,
+                    background = if (state.commentsOpen) colors.primaryContainer else Color.Transparent,
+                    onClick = { onAction(DetailUiAction.ToggleComments) },
+                )
+                if (!isCompact && !state.commentsOpen) {
+                    ToolbarIconAction(
+                        icon = AppIcons.OpenInFull,
+                        contentDescription = "专注阅读",
+                        iconSize = 21,
+                        onClick = { onAction(DetailUiAction.ToggleFullscreen) },
                     )
-                    DropdownMenu(
-                        expanded = downloadMenuExpanded,
-                        onDismissRequest = { downloadMenuExpanded = false },
+                }
+                Spacer(Modifier.width(1.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!mergeDownload) Surface(
+                        onClick = { onAction(DetailUiAction.DownloadFullPost) },
+                        shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 5.dp, bottomEnd = 5.dp),
+                        color = colors.primary,
+                        contentColor = colors.onPrimary,
+                        modifier = Modifier.width(49.dp).height(41.dp),
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("仅下载视频") },
-                            onClick = {
-                                downloadMenuExpanded = false
-                                onAction(DetailUiAction.DownloadVideosOnly)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("仅下载图片") },
-                            onClick = {
-                                downloadMenuExpanded = false
-                                onAction(DetailUiAction.DownloadImagesOnly)
-                            },
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            AppIcon(AppIcons.Download, contentDescription = "下载整帖", modifier = Modifier.size(23.dp))
+                        }
+                    }
+                    if (!mergeDownload) Spacer(Modifier.width(2.dp))
+                    Box {
+                        Surface(
+                            onClick = { downloadMenu = true },
+                            shape = if (mergeDownload) RoundedCornerShape(22.dp) else
+                                RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 22.dp, bottomEnd = 22.dp),
+                            color = colors.primary,
+                            contentColor = colors.onPrimary,
+                            modifier = Modifier.width(if (mergeDownload) 42.dp else 33.dp).height(41.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                AppIcon(
+                                    if (mergeDownload) AppIcons.Download else AppIcons.KeyboardArrowDown,
+                                    contentDescription = "选择下载内容",
+                                    modifier = Modifier.size(if (mergeDownload) 22.dp else 19.dp),
+                                )
+                            }
+                        }
+                        DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("下载整帖") },
+                                leadingIcon = { AppIcon(AppIcons.Description, null) },
+                                onClick = { downloadMenu = false; onAction(DetailUiAction.DownloadFullPost) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("仅下载视频") },
+                                leadingIcon = { AppIcon(AppIcons.VideoLibrary, null) },
+                                onClick = { downloadMenu = false; onAction(DetailUiAction.DownloadVideosOnly) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("仅下载图片") },
+                                leadingIcon = { AppIcon(AppIcons.Image, null) },
+                                onClick = { downloadMenu = false; onAction(DetailUiAction.DownloadImagesOnly) },
+                            )
+                        }
                     }
                 }
             }
@@ -233,85 +169,34 @@ internal fun BottomExpressiveActionBar(
 }
 
 @Composable
-internal fun WideRightRailToolbar(
-    state: DetailUiState,
-    onAction: (DetailUiAction) -> Unit,
+private fun ToolbarIconAction(
+    icon: AppIcons,
+    contentDescription: String,
+    iconSize: Int,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    background: Color = Color.Transparent,
+    filled: Boolean = false,
 ) {
-    var downloadMenuExpanded by remember { mutableStateOf(false) }
-
-    Surface(
-        modifier = Modifier.fillMaxHeight().width(64.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(background)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.fillMaxHeight().padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            IconButton(onClick = { onAction(DetailUiAction.ToggleFavorite) }) {
-                AppIcon(
-                    symbol = AppIcons.Bookmark, filled = state.isFavorite,
-                    contentDescription = "收藏",
-                    tint = if (state.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = { onAction(DetailUiAction.ToggleWatchLater) }) {
-                AppIcon(
-                    symbol = AppIcons.Schedule,
-                    contentDescription = "稍后看",
-                    tint = if (state.isWatchLater) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = { onAction(DetailUiAction.ToggleComments) }) {
-                AppIcon(
-                    symbol = AppIcons.ChatBubble,
-                    contentDescription = "评论",
-                    tint = if (state.commentsOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = { onAction(DetailUiAction.ToggleFullscreen) }) {
-                AppIcon(
-                    symbol = if (state.isImmersiveFullscreen) AppIcons.CloseFullscreen else AppIcons.OpenInFull,
-                    contentDescription = "全屏沉浸切换",
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Box {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = { onAction(DetailUiAction.DownloadFullPost) }) {
-                        AppIcon(AppIcons.Download, contentDescription = "下载整帖")
-                    }
-                    IconButton(onClick = { downloadMenuExpanded = true }) {
-                        AppIcon(AppIcons.KeyboardArrowDown, contentDescription = "下载视频或图片")
-                    }
-                }
-                DropdownMenu(
-                    expanded = downloadMenuExpanded,
-                    onDismissRequest = { downloadMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("下载整帖") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onAction(DetailUiAction.DownloadFullPost)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("仅下载视频") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onAction(DetailUiAction.DownloadVideosOnly)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("仅下载图片") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onAction(DetailUiAction.DownloadImagesOnly)
-                        },
-                    )
-                }
-            }
-        }
+        AppIcon(icon, contentDescription = contentDescription, filled = filled, tint = tint, modifier = Modifier.size(iconSize.dp))
     }
+}
+
+@Composable
+private fun ToolbarDivider() {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 2.dp)
+            .width(1.dp)
+            .height(22.dp)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)),
+    )
 }

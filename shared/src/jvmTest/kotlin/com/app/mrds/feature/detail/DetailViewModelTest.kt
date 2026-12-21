@@ -144,23 +144,7 @@ class DetailViewModelTest {
 
     @Test
     fun offlineVideoAssetResolvesToFileUri() = runTest {
-        val downloads = FakeDetailDownloadRepository().apply {
-            offlinePost = OfflinePostContent(
-                post = sampleVideoDetail,
-                assets = mapOf(
-                    "v1" to ArchiveAsset(
-                        mediaId = "v1",
-                        kind = ArchiveAssetKind.VIDEO_HLS,
-                        sourceUrl = "https://example.com/v1.m3u8",
-                        relativePath = "100/videos/v1/index.m3u8",
-                        manifestPath = "100/videos/v1/manifest.json",
-                        bytes = 1L,
-                        sha256 = "a".repeat(64),
-                    ),
-                ),
-                archivedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
-            )
-        }
+        val downloads = videoArchive()
         val vm = createViewModel(downloads = downloads, archiveFileSystem = FakeArchiveFileSystem())
         advanceUntilIdle()
         vm.onAction(DetailUiAction.ClickVideo("v1", "https://example.com/v1.m3u8"))
@@ -168,6 +152,64 @@ class DetailViewModelTest {
         assertEquals(
             "file:///C:/archives/100/videos/v1/index.m3u8",
             vm.state.value.activeVideo?.uri,
+        )
+    }
+
+    @Test
+    fun missingOfflineVideoFallsBackToOnlineSource() = runTest {
+        val files = object : ArchiveFileSystem by FakeArchiveFileSystem() {
+            override suspend fun exists(relativePath: String) = false
+        }
+        val vm = createViewModel(downloads = videoArchive(), archiveFileSystem = files)
+        advanceUntilIdle()
+        val online = "https://example.com/v1.m3u8"
+        vm.onAction(DetailUiAction.ClickVideo("v1", online))
+        advanceUntilIdle()
+        assertEquals(online, vm.state.value.activeVideo?.uri)
+    }
+
+    @Test
+    fun onlyExistingImagesAreResolvedForOfflineReading() = runTest {
+        val downloads = FakeDetailDownloadRepository().apply {
+            offlinePost = OfflinePostContent(
+                post = sampleVideoDetail,
+                assets = listOf("img-0", "img-1").associateWith { id ->
+                    ArchiveAsset(
+                        mediaId = id,
+                        kind = ArchiveAssetKind.IMAGE,
+                        sourceUrl = "https://example.com/$id.jpg",
+                        relativePath = "100/images/$id.jpg",
+                        manifestPath = null,
+                        bytes = 1L,
+                        sha256 = "a".repeat(64),
+                    )
+                },
+                archivedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+            )
+        }
+        val files = object : ArchiveFileSystem by FakeArchiveFileSystem() {
+            override suspend fun exists(relativePath: String) = relativePath.endsWith("img-0.jpg")
+        }
+        val vm = createViewModel(downloads = downloads, archiveFileSystem = files)
+        advanceUntilIdle()
+        assertEquals(mapOf("img-0" to "C:/archives/100/images/img-0.jpg"), vm.state.value.localImagePaths)
+    }
+
+    private fun videoArchive() = FakeDetailDownloadRepository().apply {
+        offlinePost = OfflinePostContent(
+            post = sampleVideoDetail,
+            assets = mapOf(
+                "v1" to ArchiveAsset(
+                    mediaId = "v1",
+                    kind = ArchiveAssetKind.VIDEO_HLS,
+                    sourceUrl = "https://example.com/v1.m3u8",
+                    relativePath = "100/videos/v1/index.m3u8",
+                    manifestPath = "100/videos/v1/manifest.json",
+                    bytes = 1L,
+                    sha256 = "a".repeat(64),
+                ),
+            ),
+            archivedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
         )
     }
 
@@ -200,6 +242,8 @@ internal val sampleVideoDetail = PostDetail(
     tags = emptyList(),
     blocks = listOf(
         PostBlock.Text("b1", "正文", "paragraph"),
+        PostBlock.Image("b3", "img-0", "https://example.com/img-0.jpg", ""),
+        PostBlock.Image("b4", "img-1", "https://example.com/img-1.jpg", ""),
         PostBlock.Video(
             blockId = "b2",
             mediaId = "v1",

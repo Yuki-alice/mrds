@@ -18,6 +18,7 @@ internal data class DetailUiState(
     val initialCoverUrl: String? = null,
     val detail: PostDetail? = null,
     val offlineAssets: Map<String, ArchiveAsset> = emptyMap(),
+    val localImagePaths: Map<String, String> = emptyMap(),
     val isLoading: Boolean = true,
     val blockingErrorMessage: String? = null,
     val isFavorite: Boolean = false,
@@ -61,6 +62,8 @@ internal sealed interface DetailUiAction : UiAction {
     data class ClickVideo(val mediaId: String, val fallbackUrl: String) : DetailUiAction
     data object ToggleVideoFullscreen : DetailUiAction
     data class DownloadVideo(val mediaId: String) : DetailUiAction
+    data class DownloadImage(val mediaId: String) : DetailUiAction
+    data class SetBodyTextSize(val sp: Int) : DetailUiAction
     data class ClearVideoCheckpoint(val mediaId: String) : DetailUiAction
     data object RetryVideo : DetailUiAction
     data object ConfirmResumeVideo : DetailUiAction
@@ -75,7 +78,7 @@ internal sealed interface DetailUiAction : UiAction {
 
 internal sealed interface DetailUiEffect : UiEffect {
     data object Back : DetailUiEffect
-    data class ScrollToBlock(val blockId: String) : DetailUiEffect
+    data class ScrollToBlock(val blockId: String, val offsetFraction: Float = 0f) : DetailUiEffect
     data class OpenTagList(val slug: String, val label: String) : DetailUiEffect
     data class OpenCategoryList(val slug: String, val name: String) : DetailUiEffect
     data class OpenAuthorList(val authorId: String, val name: String) : DetailUiEffect

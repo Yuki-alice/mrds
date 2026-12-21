@@ -1,33 +1,34 @@
 package com.app.mrds.feature.detail.presentation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.DownloadKind
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.model.PostBlock
-import com.app.mrds.core.ui.component.media.VideoPlayerBox
 import com.app.mrds.core.ui.component.media.VideoDownloadControl
 import com.app.mrds.core.ui.component.media.VideoPlaybackConnection
+import com.app.mrds.core.ui.component.media.VideoPlayerBox
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import org.openani.mediamp.MediampPlayer
@@ -35,16 +36,23 @@ import org.openani.mediamp.MediampPlayer
 internal fun List<DownloadTask>.videoDownloadTask(mediaId: String): DownloadTask? =
     firstOrNull { it.mediaId == mediaId && it.kind != DownloadKind.POST }
 
+/** 内联视频块圆角：宽屏 5dp（.player），手机 0（.phone .copy .player）。 */
+internal fun detailVideoCorner(isCompact: Boolean): Dp = if (isCompact) 0.dp else 5.dp
+
 /**
  * 详情正文中的视频块：把详情自己的 state/action 翻译成通用视频组件的值参数。
+ * 视频永远留在原文 block 的位置内联播放，不置顶、不自动连播。
  */
 @Composable
 internal fun DetailVideoBlock(
     block: PostBlock.Video,
+    imageLoader: ArticleImageLoader,
+    posterUrl: String?,
     state: DetailUiState,
     player: MediampPlayer?,
     selectVideoUrl: (PostBlock.Video) -> String,
     onAction: (DetailUiAction) -> Unit,
+    isCompact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val session = state.activeVideo?.takeIf { it.mediaId == block.mediaId }
@@ -52,14 +60,18 @@ internal fun DetailVideoBlock(
 
     when {
         session == null -> VideoPlayCard(
+            posterUrl = posterUrl,
+            imageLoader = imageLoader,
+            isCompact = isCompact,
             downloadTask = downloadTask,
+            cornerRadius = detailVideoCorner(isCompact),
             onPlay = { onAction(DetailUiAction.ClickVideo(block.mediaId, selectVideoUrl(block))) },
             onDownload = { onAction(DetailUiAction.DownloadVideo(block.mediaId)) },
             modifier = modifier,
         )
         state.videoFullscreen -> Surface(
-            modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            shape = RoundedCornerShape(14.dp),
+            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(detailVideoCorner(isCompact))),
+            shape = RoundedCornerShape(detailVideoCorner(isCompact)),
             color = Color.Black,
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -78,6 +90,7 @@ internal fun DetailVideoBlock(
             onSaveCheckpoint = { positionMs, playing ->
                 onAction(DetailUiAction.SaveVideoCheckpoint(block.mediaId, positionMs, playing))
             },
+            cornerRadius = detailVideoCorner(isCompact),
             modifier = modifier,
         )
         else -> Unit
@@ -115,49 +128,64 @@ internal fun DetailVideoPlaybackHost(
     )
 }
 
+/**
+ * 未播放的内联视频：16:9 深色海报面 + 居中大播放按钮（.mid .play）。
+ * PostBlock.Video 没有封面/时长字段，因此不画时长角标；播放后由 VideoPlayerBox 显示真实进度。
+ */
 @Composable
 private fun VideoPlayCard(
+    posterUrl: String?,
+    imageLoader: ArticleImageLoader,
+    isCompact: Boolean,
     downloadTask: DownloadTask?,
+    cornerRadius: Dp,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Color(0xFF080909))
+            .clickable(onClick = onPlay),
     ) {
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize().clickable(onClick = onPlay),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
+        // The post cover is artwork for the first video, never a generated frame or duration.
+        if (posterUrl != null) {
+            val request = remember(imageLoader, posterUrl) { imageLoader.request(posterUrl, previewSize = 960) }
+            AsyncImage(
+                model = request,
+                imageLoader = imageLoader.coil,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.16f)))
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Surface(
+                shape = RoundedCornerShape(if (isCompact) 20.dp else 24.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(if (isCompact) 54.dp else 68.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     AppIcon(
                         symbol = AppIcons.PlayArrow,
+                        filled = true,
                         contentDescription = "播放视频",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(14.dp).size(32.dp),
+                        modifier = Modifier.size(if (isCompact) 29.dp else 36.dp),
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("点击播放视频", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "支持全屏、进度与倍速",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            VideoDownloadControl(
-                task = downloadTask,
-                onDownload = onDownload,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-            )
         }
+        VideoDownloadControl(
+            task = downloadTask,
+            onDownload = onDownload,
+            tint = Color.White,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                .clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = 0.48f)),
+        )
     }
 }
