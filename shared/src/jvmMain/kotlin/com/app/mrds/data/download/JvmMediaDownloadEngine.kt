@@ -5,6 +5,7 @@ import com.app.mrds.core.domain.EngineDownloadRequest
 import com.app.mrds.core.domain.EngineDownloadResult
 import com.app.mrds.core.domain.MediaDownloadEngine
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.media.ArticleMediaOrigins
 import com.app.mrds.core.media.MediaStore
 import com.app.mrds.core.media.VideoArchiveManifest
 import com.app.mrds.core.model.ArchiveAssetKind
@@ -113,10 +114,6 @@ internal class JvmMediaDownloadEngine(
     }
 
     companion object {
-        val DEFAULT_VIDEO_ORIGINS: Set<URI> = setOf(
-            URI("https://hls.ohjzmm.cn"),
-            URI("https://tx-vv.doudou520.online"),
-            URI("https://mts.hhjd.mobi"),
-        )
+        val DEFAULT_VIDEO_ORIGINS: Set<URI> = ArticleMediaOrigins.videos.map(::URI).toSet()
     }
 }

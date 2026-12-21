@@ -45,6 +45,7 @@ import com.app.mrds.core.database.AppDatabase
 import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.media.ArticleArchiveVerifier
 import com.app.mrds.core.media.ArticleDownloadStore
+import com.app.mrds.core.media.ArticleMediaOrigins
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
@@ -73,7 +74,7 @@ import java.io.File
 import java.net.URL
 
 private const val TAG = "DownloadCheck"
-private val ALLOWED_MEDIA_HOSTS = setOf("hls.ohjzmm.cn", "tx-vv.doudou520.online", "mts.hhjd.mobi")
+private val ALLOWED_MEDIA_HOSTS = ArticleMediaOrigins.videoHosts
 
 /**
  * Opt-in emulator verification activity for Media3 DownloadService, resume, background FGS,

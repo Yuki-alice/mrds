@@ -103,7 +103,7 @@ private class ArticleImageFetcherFactory(
 /** App-scoped loader. Only tests supply a dedicated cache directory and loopback origin. */
 internal class ArticleImageLoader(
     private val context: PlatformContext,
-    origins: Set<String> = setOf("https://pic.tukqxb.cn"),
+    origins: Set<String> = ArticleMediaOrigins.images,
     cacheDirectory: Path? = null,
     sharedClient: HttpClient? = null,
 ) : AutoCloseable {

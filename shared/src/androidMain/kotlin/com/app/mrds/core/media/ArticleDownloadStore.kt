@@ -82,7 +82,7 @@ internal class ArticleDownloadStore private constructor(private val appContext: 
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val allowedHosts = CopyOnWriteArraySet<String>().apply {
-        addAll(DEFAULT_ALLOWED_HOSTS)
+        addAll(ArticleMediaOrigins.videoHosts)
     }
 
     @Volatile
@@ -596,11 +596,6 @@ internal class ArticleDownloadStore private constructor(private val appContext: 
     companion object {
         const val STOP_REASON_USER_PAUSED = 1
         const val STOP_REASON_FGS_TIMEOUT = 2
-        private val DEFAULT_ALLOWED_HOSTS = setOf(
-            "hls.ohjzmm.cn",
-            "tx-vv.doudou520.online",
-            "mts.hhjd.mobi",
-        )
 
         @Volatile
         private var instance: ArticleDownloadStore? = null

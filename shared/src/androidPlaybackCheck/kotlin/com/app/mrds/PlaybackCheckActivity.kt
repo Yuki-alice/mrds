@@ -20,6 +20,7 @@ import androidx.media3.common.Player
 import androidx.room3.Room
 import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.database.AppDatabase
+import com.app.mrds.core.media.ArticleMediaOrigins
 import com.app.mrds.core.media.ArticlePlayback
 import com.app.mrds.core.parser.ContentBlock
 import com.app.mrds.core.parser.DetailParser
@@ -135,7 +136,7 @@ class PlaybackCheckActivity : ComponentActivity() {
         require(post.id == "8316" && "火箭" in post.title)
         val video = post.blocks.filterIsInstance<ContentBlock.Video>().single { it.id == id }
         val media = video.sources.first { it.type == "hls" && it.quality == "h264" }.url
-        require(URL(media).run { protocol == "https" && host == "hls.ohjzmm.cn" })
+        require(URL(media).run { protocol == "https" && host in ArticleMediaOrigins.playlistHosts })
         Log.i(TAG, "article=8316 matched=true quality=h264")
         return media
     }

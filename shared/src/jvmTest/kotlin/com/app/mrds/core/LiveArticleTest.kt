@@ -8,6 +8,7 @@ import coil3.request.SuccessResult
 import coil3.toBitmap
 import com.app.mrds.core.media.ArticleImage
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.media.ArticleMediaOrigins
 import com.app.mrds.core.media.HlsPlaylist
 import com.app.mrds.core.media.MediaStore
 import com.app.mrds.core.network.FileOriginCache
@@ -33,7 +34,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-internal val newsMediaOrigins = setOf("https://hls.ohjzmm.cn", "https://tx-vv.doudou520.online", "https://mts.hhjd.mobi")
+internal val newsMediaOrigins = ArticleMediaOrigins.videos
 
 /** Opt-in only. Fixed public news articles. */
 class LiveArticleTest {
