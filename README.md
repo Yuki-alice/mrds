@@ -1,37 +1,130 @@
 # Mrds
 
-Mrds 是面向 Android、iOS 和 Desktop（JVM）的 Kotlin Multiplatform 客户端。三端共用 Compose 界面。目前可启动到信息流空状态，已接入 Navigation 3、Koin、Room 帖子索引和播放进度。内容解析、阅读和离线下载的计划见 [架构与里程碑](docs/ARCHITECTURE.md)。
+Mrds 是一款面向 Android 和桌面的图文视频阅读器，使用 Kotlin Multiplatform 和 Compose Multiplatform 开发。你可以从频道里挑选文章，按原文顺序阅读图文、播放视频，也可以把整篇内容存到本地，离线接着看。
 
-当前按[交付计划](docs/ROADMAP.md)优先做[核心验证](docs/CORE_VALIDATION.md)。Windows / JVM 已用公开新闻帖验证动态域名发现、Coil 3 图片解密与缓存、ZoomImage 分块渲染、MediaMP 0.6.0 在线 HLS 播放、定位、暂停恢复和本地续播。Android API 35 模拟器已用真实视频验证触控、前后台恢复和断网冷启动后的离线重播。图片加载无需浏览器。正式文章页尚未接入，移动端仍需实机验证。
+[界面预览](#界面预览) · [功能](#功能) · [构建与运行](#构建与运行) · [测试与截图](#测试与截图) · [工程结构](#工程结构)
 
-技术选型见[架构文档第 2 节](docs/ARCHITECTURE.md#2-工具链与技术选型)，其中区分了已接入的依赖、从 [kmp-awesome](https://github.com/terrakok/kmp-awesome) 选定的库和平台兼容性限制。
+## 界面预览
 
-## 工程结构
+**宽屏分栏阅读**　左侧保留浏览位置，右侧打开正文。窗口变窄时，左侧网格先收为单列，再切换为整页阅读。
 
-[Gradle 配置](settings.gradle.kts) 注册了五个有独立构建脚本的模块。iOS 由 Xcode 构建。
+![宽屏分栏阅读，左侧双列信息流与右侧图文正文并排显示](docs/screenshots/wide-split-read.png)
 
-| 路径 | 职责 |
+**手机端**　首页可切换网格和列表。进入详情后，图片和视频穿插在正文中，下载的内容可以在下载中心集中管理。
+
+| 首页网格 | 图文与视频 | 下载中心 |
+| :---: | :---: | :---: |
+| ![手机首页的首篇大图和双列网格](docs/screenshots/phone-feed-grid.png) | ![手机详情页中的正文、配图和内联视频](docs/screenshots/phone-read.png) | ![手机端按整帖、视频和图片筛选本地下载](docs/screenshots/phone-download.png) |
+
+<details>
+<summary>查看更多手机界面 · 图片浏览、我的、设置</summary>
+
+| 图片浏览 | 我的 | 设置 |
+| :---: | :---: | :---: |
+| ![深色图片浏览器与底部缩略图](docs/screenshots/phone-gallery.png) | ![本地收藏、稍后看与继续阅读](docs/screenshots/phone-profile.png) | ![手机端设置分组](docs/screenshots/phone-settings.png) |
+
+</details>
+
+<details>
+<summary>查看更多宽屏界面 · 评论、离线内容、外观设置</summary>
+
+**评论**　展开评论时收起左侧文章列表，给正文和讨论留出空间。
+
+![宽屏正文与评论侧栏](docs/screenshots/wide-split-comments.png)
+
+**下载中心**　左侧筛选本地内容，右侧查看所选文章、图片和视频。
+
+![宽屏下载列表与离线文章详情](docs/screenshots/wide-download.png)
+
+**外观设置**　并排查看设置目录和选项，预览浅色、深色与主题色。
+
+![宽屏外观设置与三种主题色](docs/screenshots/wide-settings.png)
+
+</details>
+
+以上截图由 Windows 上的 Compose 组件使用示例数据和本地图片离屏渲染，手机布局为 400 × 872，宽屏布局为 1360 × 888。点击截图可查看原图。
+
+## 功能
+
+| 场景 | 可用功能 |
 | --- | --- |
-| [androidApp](androidApp/) 和 [desktopApp](desktopApp/) | Android Activity、桌面窗口与各平台打包，均依赖 `:shared` |
-| [iosApp](iosApp/) | Swift 入口和 Xcode 工程，通过 `Shared.framework` 加载共享界面 |
-| [shared](shared/) | KMP 共享应用，负责 UI、导航、依赖装配、数据访问和平台适配 |
-| [core/database](core/database/) | Room 3、Bundled SQLite、DAO 和 [数据库结构快照](core/database/schemas/)，仅此模块启用 KSP |
-| [core/parser](core/parser/) | KMP 网页解析、广告过滤、媒体提取和快照测试 |
+| 浏览与发现 | 切换频道、搜索文章、进入话题页。选择大图网格或紧凑列表，窄屏和大字号下自动调整列数。 |
+| 阅读与评论 | 调整正文字号和宽屏行宽，恢复阅读位置，切换专注阅读。评论支持查看和逐级展开回复，暂不支持发布。 |
+| 图片与视频 | 缩放长图、通过缩略图切换图片。视频在正文原位点按播放，可全屏观看、拖动进度和续播。 |
+| 下载与离线 | 下载整帖、单张图片或视频，暂停、继续、重试或取消任务。已下载内容支持本地搜索、筛选、排序和完整性校验。 |
+| 我的 | 在本机管理收藏、稍后看和浏览历史，从最近读过的文章继续阅读。 |
+| 外观 | 采用 Material 3 Expressive 和 Material Symbols Rounded。提供松绿、海蓝、陶土三种主题色，支持深色、纯黑背景、封面取色和 Android 12 及以上的系统动态配色。 |
 
-[共享源码](shared/src/commonMain/kotlin/com/app/mrds/) 按 Kotlin 包划分。应用入口为 `App.kt`，`di/` 装配依赖，`navigation/` 管理导航栈，`core/` 放通用能力，`data/` 放业务数据实现，`feature/` 按功能组织页面。新增页面通常只需在 `shared` 内添加包。根目录的 `core/media/` 与 `core/download/` 仅预留位置，当前不参与构建。
+首次加载文章和媒体需要连接内容源。离线阅读前，请在下载中心确认所需内容已下载完成。收藏、历史和进度保存在当前设备上。
 
 ## 构建与运行
 
-使用 JDK 21 和仓库自带的 Gradle Wrapper。Android 需要 SDK 37.1，应用最低支持 API 24。在 Windows 上将 `./gradlew` 换成 `.\gradlew.bat`。
+当前主要在 Windows 桌面端和 Android 上开发。仓库也包含 iOS 工程，本轮界面重构尚未在 iOS 或 Android 真机上验证。
 
-| 目标 | 命令 |
+### 准备环境
+
+1. 安装 Git 和 JDK 21，设置 `JAVA_HOME`。仓库已包含 Gradle Wrapper，无需单独安装 Gradle。[Gradle 守护进程配置](gradle/gradle-daemon-jvm.properties)使用 Azul Zulu 21，首次构建可能需要联网下载工具链和依赖。
+2. 克隆仓库，在项目根目录执行命令。下文使用 Windows PowerShell，macOS 和 Linux 请将 `.\gradlew.bat` 换成 `./gradlew`。
+
+```powershell
+git clone https://github.com/Yuki-alice/mrds.git
+Set-Location mrds
+.\gradlew.bat --version
+```
+
+### Windows 桌面端
+
+```powershell
+# 启动开发版
+.\gradlew.bat :desktopApp:run
+
+# 生成带运行时的应用目录
+.\gradlew.bat :desktopApp:createDistributable
+```
+
+打包完成后，运行 `desktopApp/build/compose/binaries/main/app/com.app.mrds/com.app.mrds.exe`。分发时请保留整个 `com.app.mrds` 目录。需要 MSI 安装包时，可在 Windows 上执行 `.\gradlew.bat :desktopApp:packageMsi`。
+
+### Android
+
+使用 Android Studio 的 SDK Manager 安装 **Android SDK Platform 37.1**。最低运行版本为 Android 7.0（API 24）。通过 `ANDROID_HOME` 指向 SDK，或在仓库根目录新建 `local.properties`，按本机路径填写，例如 `sdk.dir=D:/Android/Sdk`。
+
+```powershell
+.\gradlew.bat :androidApp:assembleDebug
+```
+
+调试包输出到 `androidApp/build/outputs/apk/debug/androidApp-debug.apk`。如已安装 Platform Tools 并连接设备，可执行以下命令安装。
+
+```powershell
+adb install -r .\androidApp\build\outputs\apk\debug\androidApp-debug.apk
+```
+
+### iOS
+
+在 macOS 上用 Xcode 打开 [iosApp.xcodeproj](iosApp/iosApp.xcodeproj/)，选择目标设备或 Apple Silicon 模拟器后运行。工程的构建脚本会调用 `:shared:embedAndSignAppleFrameworkForXcode` 生成并嵌入共享框架。
+
+## 测试与截图
+
+```powershell
+# 共享代码、内容解析和数据库测试
+.\gradlew.bat :shared:jvmTest :core:parser:jvmTest :core:database:jvmTest
+
+# Android 宿主机测试，无需连接设备
+.\gradlew.bat :shared:testAndroidHostTest
+
+# 只运行界面截图与连续宽度布局测试
+.\gradlew.bat :shared:jvmTest --tests "com.app.mrds.design.*" --rerun
+```
+
+[DesignShotsTest](shared/src/jvmTest/kotlin/com/app/mrds/design/DesignShotsTest.kt) 将截图写入 `shared/build/design-shots/`。默认使用程序生成的占位图。想使用自己的照片，可在运行前将 10 张 JPEG 文件以 `0.jpg` 至 `9.jpg` 命名，放进该目录下的 `input/`。README 使用的[截图](docs/screenshots/)独立存放，运行测试不会覆盖它们。
+
+## 工程结构
+
+| 路径 | 职责 |
 | --- | --- |
-| 共享代码元数据编译 | `./gradlew :shared:compileCommonMainKotlinMetadata` |
-| Android 宿主机测试（无需模拟器） | `./gradlew :shared:testAndroidHostTest` |
-| Android 模拟器播放验证 | [独立验证包与 ADB 脚本](docs/CORE_VALIDATION.md#android-模拟器播放) |
-| Android 调试 APK | `./gradlew :androidApp:assembleDebug` |
-| Desktop 打包镜像 | `./gradlew :desktopApp:createDistributable` |
-| Desktop 启动 | `./gradlew :desktopApp:run` |
-| JVM 上验证导航序列化、Koin 装配、Room 迁移与持久化 | `./gradlew :core:database:jvmTest :shared:jvmTest` |
-| Windows 上用真实新闻帖验证 MediaMP（联网） | `./gradlew :shared:jvmTest -PverifyPlayback --tests "*LivePlaybackTest*"` |
-| iOS | 在 macOS 上用 Xcode 打开 `iosApp/iosApp.xcodeproj` 并运行，Xcode 会调用 `:shared:embedAndSignAppleFrameworkForXcode`。 |
+| [androidApp](androidApp/) · [desktopApp](desktopApp/) · [iosApp](iosApp/) | 平台入口、窗口和打包配置 |
+| [shared](shared/src/commonMain/kotlin/com/app/mrds/) | 共享界面、Navigation 3 导航、Koin 依赖装配、数据访问与媒体逻辑 |
+| [feature](shared/src/commonMain/kotlin/com/app/mrds/feature/) | 首页、搜索、详情、下载、我的和设置 |
+| [core/parser](core/parser/) | 网页解析、内容过滤和媒体提取 |
+| [core/database](core/database/) | Room、SQLite、数据库迁移和结构快照 |
+
+[架构设计](docs/ARCHITECTURE.md) · [界面设计规范](docs/DESIGN_SPEC.md) · [核心验证记录](docs/CORE_VALIDATION.md) · [依赖版本](gradle/libs.versions.toml) · [图标字体许可](shared/src/commonMain/composeResources/files/material_symbols_LICENSE.txt)
