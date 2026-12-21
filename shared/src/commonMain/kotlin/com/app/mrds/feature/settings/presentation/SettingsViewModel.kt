@@ -53,11 +53,14 @@ internal class SettingsViewModel(
 
     override fun onAction(action: SettingsUiAction) {
         when (action) {
-            is SettingsUiAction.SelectSection -> updateState {
-                copy(
-                    selectedSection = action.section,
-                    showingDetailOnCompact = action.openDetailOnCompact,
-                )
+            is SettingsUiAction.SelectSection -> {
+                updateState {
+                    copy(
+                        selectedSection = action.section,
+                        showingDetailOnCompact = action.openDetailOnCompact,
+                    )
+                }
+                if (action.section == SettingsSection.STORAGE) refreshStorageMetrics()
             }
             SettingsUiAction.BackFromCompactDetail -> updateState {
                 copy(showingDetailOnCompact = false)

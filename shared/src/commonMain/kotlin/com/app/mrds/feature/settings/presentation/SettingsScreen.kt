@@ -1,71 +1,123 @@
 package com.app.mrds.feature.settings.presentation
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.model.AnchorRestoreMode
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.model.NetworkTransport
 import com.app.mrds.core.model.PreferredVideoQuality
-import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.model.VideoResumeMode
 import com.app.mrds.core.mvi.CollectEffect
+import com.app.mrds.core.ui.adaptive.PaneBackHandler
 import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.formatBytes
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
+import com.app.mrds.core.ui.theme.ReadingSerif
+import com.app.mrds.core.ui.theme.readerBody
 import com.app.mrds.feature.settings.navigation.SettingsSection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+
+/** 宽屏设置目录的最小内容宽度（含 82dp 导航轨之后的部分）。 */
+internal val SettingsSideDirectoryMinContentWidth = 900
+
+private val SettingsSection.designLabel: String
+    get() = when (this) {
+        SettingsSection.APPEARANCE -> "外观"
+        SettingsSection.READING -> "浏览与阅读"
+        SettingsSection.PLAYBACK -> "视频播放"
+        SettingsSection.NETWORK -> "网络"
+        SettingsSection.DOWNLOAD -> "下载设置"
+        SettingsSection.STORAGE -> "存储与缓存"
+        SettingsSection.ABOUT -> "关于 MRDS"
+    }
+
+private val SettingsSection.designHint: String
+    get() = when (this) {
+        SettingsSection.APPEARANCE -> "主题、配色与首页布局"
+        SettingsSection.READING -> "字号、行宽与阅读进度"
+        SettingsSection.PLAYBACK -> "续播方式与视频编码"
+        SettingsSection.NETWORK -> "连接状态与站点线路"
+        SettingsSection.DOWNLOAD -> "下载方式、并发任务"
+        SettingsSection.STORAGE -> "离线文件与图片缓存"
+        SettingsSection.ABOUT -> "版本与开源许可"
+    }
+
+private val SettingsSection.designIcon: AppIcons
+    get() = when (this) {
+        SettingsSection.APPEARANCE -> AppIcons.Appearance
+        SettingsSection.READING -> AppIcons.Pages
+        SettingsSection.PLAYBACK -> AppIcons.PlayArrow
+        SettingsSection.NETWORK -> AppIcons.Wifi
+        SettingsSection.DOWNLOAD -> AppIcons.Download
+        SettingsSection.STORAGE -> AppIcons.Storage
+        SettingsSection.ABOUT -> AppIcons.Description
+    }
 
 @Composable
 internal fun SettingsRoute(
     windowLayout: WindowLayout,
     initialSection: SettingsSection,
     onBack: () -> Unit,
+    onOpenDownloads: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = koinViewModel(parameters = { parametersOf(initialSection) }),
+    archiveFileSystem: ArchiveFileSystem = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -79,499 +131,562 @@ internal fun SettingsRoute(
         }
     }
 
+    val availableStorageBytes by produceState<Long?>(initialValue = null, archiveFileSystem) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { archiveFileSystem.availableStorageBytes() }.getOrNull()
+        }
+    }
+
     SettingsScreen(
         state = state,
-        supportsTwoPane = windowLayout.supportsTwoPaneDetail,
+        windowLayout = windowLayout,
         snackbarHostState = snackbarHostState,
+        availableStorageBytes = availableStorageBytes,
+        onOpenDownloads = onOpenDownloads,
         onAction = viewModel::onAction,
         modifier = modifier,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
     state: SettingsUiState,
-    supportsTwoPane: Boolean,
+    windowLayout: WindowLayout,
     snackbarHostState: SnackbarHostState,
     onAction: (SettingsUiAction) -> Unit,
     modifier: Modifier = Modifier,
+    availableStorageBytes: Long? = null,
+    onOpenDownloads: (() -> Unit)? = null,
 ) {
-    val sectionScroll = rememberScrollState()
-    val detailScroll = SettingsSection.entries.associateWith { rememberScrollState() }
-    val topBarTitle = if (!supportsTwoPane && state.showingDetailOnCompact) {
-        state.selectedSection.label
-    } else {
-        "设置"
+    val wide = windowLayout.contentWidthDp >= SettingsSideDirectoryMinContentWidth
+    PaneBackHandler(!wide && state.showingDetailOnCompact) {
+        onAction(SettingsUiAction.BackFromCompactDetail)
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            if (!supportsTwoPane && state.showingDetailOnCompact) {
-                                onAction(SettingsUiAction.BackFromCompactDetail)
-                            } else {
-                                onAction(SettingsUiAction.NavigateBack)
-                            }
-                        },
-                    ) {
-                        AppIcon(AppIcons.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = { Text(topBarTitle) },
-            )
-        },
     ) { innerPadding ->
-        if (supportsTwoPane) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                SettingsSectionList(
-                    scrollState = sectionScroll,
-                    selected = state.selectedSection,
-                    highlightSelection = true,
-                    onSelect = { onAction(SettingsUiAction.SelectSection(it, openDetailOnCompact = true)) },
-                    modifier = Modifier
-                        .width(280.dp)
-                        .fillMaxHeight()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-                HorizontalDivider(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(0.5.dp),
-                    color = ThemeExtras.semantic.hairlineDivider,
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                ) {
-                    SettingsSectionDetail(
-                        scrollState = detailScroll.getValue(state.selectedSection),
-                        section = state.selectedSection,
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    SettingsDirectory(
                         state = state,
+                        compact = false,
                         onAction = onAction,
+                        modifier = Modifier.width(395.dp).fillMaxHeight(),
+                    )
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsDetailPane(
+                        state = state,
+                        section = state.selectedSection,
+                        availableStorageBytes = availableStorageBytes,
+                        compact = false,
+                        onAction = onAction,
+                        onOpenDownloads = onOpenDownloads,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
-            }
-        } else if (state.showingDetailOnCompact) {
-            SettingsSectionDetail(
-                scrollState = detailScroll.getValue(state.selectedSection),
-                section = state.selectedSection,
-                state = state,
-                onAction = onAction,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
-        } else {
-            SettingsSectionList(
-                scrollState = sectionScroll,
-                selected = state.selectedSection,
-                highlightSelection = false,
-                onSelect = { onAction(SettingsUiAction.SelectSection(it, openDetailOnCompact = true)) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsSectionList(
-    scrollState: ScrollState,
-    selected: SettingsSection,
-    highlightSelection: Boolean,
-    onSelect: (SettingsSection) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        SettingsSection.entries.forEach { section ->
-            val isSelected = highlightSelection && section == selected
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-            ) {
-                ListItem(
-                    modifier = Modifier.clickable { onSelect(section) },
-                    colors = ListItemDefaults.colors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                    ),
-                    headlineContent = { Text(section.label) },
-                    trailingContent = {
-                        if (!highlightSelection) {
-                            AppIcon(AppIcons.ChevronRight, contentDescription = null)
-                        }
-                    },
+            } else if (state.showingDetailOnCompact) {
+                SettingsDetailPane(
+                    state = state,
+                    section = state.selectedSection,
+                    availableStorageBytes = availableStorageBytes,
+                    compact = true,
+                    onAction = onAction,
+                    onOpenDownloads = onOpenDownloads,
+                    onBack = { onAction(SettingsUiAction.BackFromCompactDetail) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                SettingsDirectory(
+                    state = state,
+                    compact = true,
+                    onAction = onAction,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 左目录
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun SettingsSectionDetail(
-    scrollState: ScrollState,
-    section: SettingsSection,
+private fun SettingsDirectory(
     state: SettingsUiState,
+    compact: Boolean,
     onAction: (SettingsUiAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val prefs = state.preferences
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        when (section) {
-            SettingsSection.APPEARANCE -> {
-                SettingsGroupCard("主题与色彩") {
-                    ChipOptionRow(
-                        label = "主题模式",
-                        options = listOf(
-                            ThemeMode.SYSTEM to "跟随系统",
-                            ThemeMode.LIGHT to "浅色",
-                            ThemeMode.DARK to "深色",
-                        ),
-                        selected = prefs.themeMode,
-                        onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(themeMode = mode) }) },
-                    )
-                    SwitchSettingRow(
-                        title = "AMOLED 纯黑深色背景",
-                        subtitle = "深色模式下将主背景与阅读底色切换为 #000000",
-                        checked = prefs.amoledBlack,
-                        onCheckedChange = { checked ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(amoledBlack = checked) })
-                        },
-                    )
-                    SwitchSettingRow(
-                        title = "系统动态取色（Material You）",
-                        subtitle = "Android 12+ 自动从壁纸提取强调色，阅读区保持中性灰白",
-                        checked = prefs.dynamicColor,
-                        onCheckedChange = { checked ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(dynamicColor = checked) })
-                        },
-                    )
-                    SwitchSettingRow(
-                        title = "详情页封面动态取色",
-                        subtitle = "按帖子封面主题为工具栏与交互组件生成柔和点缀色",
-                        checked = prefs.detailCoverDynamicColor,
-                        onCheckedChange = { checked ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(detailCoverDynamicColor = checked) })
-                        },
-                    )
-                }
-                SettingsGroupCard("导航与首页卡片") {
-                    SwitchSettingRow(
-                        title = "MD3 Expressive 悬浮胶囊底栏",
-                        subtitle = "窄屏首页等主层级显示居中悬浮胶囊导航栏",
-                        checked = prefs.floatingNavBar,
-                        onCheckedChange = { checked ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(floatingNavBar = checked) })
-                        },
-                    )
-                    ChipOptionRow(
-                        label = "默认信息流形态",
-                        options = listOf(
-                            FeedCardMode.COMPACT to "紧凑列表",
-                            FeedCardMode.LARGE to "大图卡片",
-                        ),
-                        selected = prefs.feedCardMode,
-                        onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(feedCardMode = mode) }) },
-                    )
-                }
-            }
-            SettingsSection.READING -> {
-                SettingsGroupCard("阅读排版") {
-                    ChipOptionRow(
-                        label = "正文字号",
-                        options = listOf(14 to "小 14sp", 16 to "默认 16sp", 18 to "大 18sp", 20 to "特大 20sp"),
-                        selected = prefs.bodyTextSizeSp,
-                        onSelect = { size -> onAction(SettingsUiAction.UpdatePrefs { it.copy(bodyTextSizeSp = size) }) },
-                    )
-                    ChipOptionRow(
-                        label = "宽屏正文最大行宽",
-                        options = listOf(640 to "640dp", 720 to "720dp", 840 to "840dp"),
-                        selected = prefs.maxLineWidthDp,
-                        onSelect = { w -> onAction(SettingsUiAction.UpdatePrefs { it.copy(maxLineWidthDp = w) }) },
-                    )
-                    ChipOptionRow(
-                        label = "阅读进度恢复",
-                        options = listOf(
-                            AnchorRestoreMode.BANNER to "轻提示手动恢复",
-                            AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY to "自动滚动到上次位置",
-                        ),
-                        selected = prefs.anchorRestoreMode,
-                        onSelect = { m -> onAction(SettingsUiAction.UpdatePrefs { it.copy(anchorRestoreMode = m) }) },
-                    )
-                    ChipOptionRow(
-                        label = "长图双击放大倍率",
-                        options = listOf(2.0f to "2.0x", 2.5f to "2.5x", 3.5f to "3.5x"),
-                        selected = prefs.tallImageDoubleTapScale,
-                        onSelect = { s ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(tallImageDoubleTapScale = s) })
-                        },
-                    )
-                }
-            }
-            SettingsSection.PLAYBACK -> {
-                SettingsGroupCard("视频播放") {
-                    ChipOptionRow(
-                        label = "续播交互方式",
-                        options = listOf(
-                            VideoResumeMode.ASK_WITH_RESTART_HINT to "先询问再播（默认）",
-                            VideoResumeMode.AUTO_WITH_RESTART_HINT to "直接续播 + 从头轻提示",
-                            VideoResumeMode.ALWAYS_RESTART to "每次从头播放",
-                        ),
-                        selected = prefs.videoResumeMode,
-                        onSelect = { m -> onAction(SettingsUiAction.UpdatePrefs { it.copy(videoResumeMode = m) }) },
-                    )
-                    ChipOptionRow(
-                        label = "偏好视频编码",
-                        options = listOf(
-                            PreferredVideoQuality.H264 to "H.264 兼容性优先",
-                            PreferredVideoQuality.H265 to "H.265 清晰/省流优先",
-                        ),
-                        selected = prefs.preferredVideoQuality,
-                        onSelect = { q -> onAction(SettingsUiAction.UpdatePrefs { it.copy(preferredVideoQuality = q) }) },
-                    )
-                }
-            }
-            SettingsSection.NETWORK -> {
-                SettingsGroupCard("当前网络与线路健康度") {
-                    val transportLabel = when (state.networkStatus.transport) {
-                        NetworkTransport.WIFI -> "Wi-Fi 已连接"
-                        NetworkTransport.CELLULAR -> "移动网络已连接"
-                        NetworkTransport.OTHER -> "网络已连接"
-                        NetworkTransport.OFFLINE -> "离线"
-                    }
-                    Text(
-                        text = "连接状态：$transportLabel",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    with(state.metrics) {
-                        Text(
-                            text = "请求 $requests · 缓存 $hits（过期 $staleHits）· 合并 $joined",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        discoveryMs?.let { Text("上次选线用时 $it ms", style = MaterialTheme.typography.bodySmall) }
-                        lastPageMs?.let { Text("最近页面 $it ms · 换线重试 $retries 次", style = MaterialTheme.typography.bodySmall) }
-                        lastFailure?.let { Text("最近错误 ${it.networkErrorLabel()}", style = MaterialTheme.typography.bodySmall) }
-                    }
-                    if (state.routes.isEmpty()) {
-                        Text(
-                            text = "暂无线路记录，点击下方刷新检测",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        state.routes.forEach { route ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(route.hostLabel, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    text = buildString {
-                                        append(when {
-                                            route.active -> "当前"
-                                            route.healthy -> "可用"
-                                            else -> route.error?.networkErrorLabel() ?: "未测速"
-                                        })
-                                        route.latencyMs?.let { append(" · ${it}ms") }
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    Button(
-                        onClick = { onAction(SettingsUiAction.RefreshRoutes) },
-                        enabled = !state.isRefreshingRoutes,
-                    ) {
-                        Text(if (state.isRefreshingRoutes) "正在刷新…" else "刷新可用线路")
-                    }
-                }
-            }
-            SettingsSection.DOWNLOAD -> {
-                SettingsGroupCard("下载策略") {
-                    SwitchSettingRow(
-                        title = "仅 Wi-Fi 下载",
-                        subtitle = "处于移动数据网络时自动暂停自动/新队列网络下载",
-                        checked = prefs.wifiOnlyDownloads,
-                        onCheckedChange = { checked ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(wifiOnlyDownloads = checked) })
-                        },
-                    )
-                    ChipOptionRow(
-                        label = "最大并行任务数",
-                        options = listOf(1 to "1 个", 2 to "2 个", 3 to "3 个"),
-                        selected = prefs.maxParallelDownloads,
-                        onSelect = { count ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(maxParallelDownloads = count) })
-                        },
-                    )
-                    SwitchSettingRow(
-                        title = "启动时自动校验归档完整性",
-                        subtitle = "检测离线目录与 manifest 状态一致",
-                        checked = prefs.autoReconcileOnStart,
-                        onCheckedChange = { checked ->
-                            onAction(SettingsUiAction.UpdatePrefs { it.copy(autoReconcileOnStart = checked) })
-                        },
-                    )
-                }
-            }
-            SettingsSection.STORAGE -> {
-                SettingsGroupCard("本地归档与缓存占用") {
-                    Text(
-                        text = "离线归档：${state.archiveCount} 项 · ${formatBytes(state.archiveBytes)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = "图片临时磁盘缓存：${formatBytes(state.imageCacheBytes)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = { onAction(SettingsUiAction.ReconcileArchives) },
-                            enabled = !state.isReconciling,
-                        ) {
-                            Text(if (state.isReconciling) "校验中…" else "校验归档完整性")
-                        }
-                        OutlinedButton(
-                            onClick = { onAction(SettingsUiAction.ClearImageCache) },
-                        ) {
-                            Text("清理图片缓存")
-                        }
-                    }
-                }
-            }
-            SettingsSection.ABOUT -> {
-                SettingsGroupCard("关于 MRDS") {
-                    Text("版本：0.1.0 (Compose Multiplatform)", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "支持在线浏览、加密图片按需解码、原生离线归档（AES-256-GCM 媒体库）、断点续传及断网离线浏览。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "核心引擎：Ktor · Room 3 · Navigation 3 · Material 3 Expressive · Coil 3 · Media3",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsGroupCard(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-    ) {
+    val scroll = rememberScrollState()
+    Column(modifier) {
+        SettingsTopBar(
+            title = "设置",
+            compact = compact,
+            onBack = { onAction(SettingsUiAction.NavigateBack) },
+        )
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SwitchSettingRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier
+            Modifier
                 .weight(1f)
-                .padding(end = 12.dp),
+                .verticalScroll(scroll)
+                .padding(horizontal = if (compact) 20.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSection.entries.forEach { section ->
+                SettingsDirectoryRow(
+                    section = section,
+                    selected = !compact && state.selectedSection == section,
+                    compact = compact,
+                    onClick = {
+                        onAction(SettingsUiAction.SelectSection(section, openDetailOnCompact = true))
+                    },
+                )
+            }
+            Spacer(Modifier.height(24.dp))
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChipOptionRow(
-    label: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
+private fun SettingsTopBar(
+    title: String,
+    compact: Boolean,
+    onBack: (() -> Unit)? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(if (compact) 66.dp else 88.dp)
+            .padding(horizontal = if (compact) 4.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                AppIcon(
+                    AppIcons.ArrowBack,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        } else {
+            Spacer(Modifier.width(48.dp))
+        }
+        Text(
+            title,
+            fontSize = if (compact) 22.sp else 23.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SettingsDirectoryRow(
+    section: SettingsSection,
+    selected: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) colors.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .heightIn(min = if (compact) 52.dp else 54.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(19.dp),
+    ) {
+        AppIcon(section.designIcon, contentDescription = null, filled = selected, modifier = Modifier.size(24.dp), tint = colors.primary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                section.designLabel,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (selected) colors.primary else colors.onSurface,
+            )
+            Text(section.designHint, fontSize = 14.sp, color = colors.onSurfaceVariant)
+        }
+        AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 右正文
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SettingsDetailPane(
+    state: SettingsUiState,
+    section: SettingsSection,
+    availableStorageBytes: Long?,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenDownloads: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(section) { scroll.scrollTo(0) }
+    Column(modifier.background(MaterialTheme.colorScheme.background)) {
+        if (compact) {
+            SettingsTopBar(title = section.designLabel, compact = true, onBack = onBack)
+        } else {
+            Row(
+                Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 76.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    section.designLabel,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 76.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(scroll)
+                .padding(horizontal = if (compact) 20.dp else 76.dp),
         ) {
-            options.forEach { (value, text) ->
-                FilterChip(
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                    label = { Text(text) },
+            SettingsSectionContent(
+                section = section,
+                state = state,
+                availableStorageBytes = availableStorageBytes,
+                compact = compact,
+                onAction = onAction,
+                onOpenDownloads = onOpenDownloads,
+            )
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionContent(
+    section: SettingsSection,
+    state: SettingsUiState,
+    availableStorageBytes: Long?,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+    onOpenDownloads: (() -> Unit)? = null,
+) {
+    when (section) {
+        SettingsSection.APPEARANCE -> AppearanceContent(state, compact, onAction)
+        SettingsSection.READING -> ReadingContent(state, compact, onAction)
+        SettingsSection.PLAYBACK -> PlaybackContent(state, compact, onAction)
+        SettingsSection.NETWORK -> NetworkContent(state, compact, onAction)
+        SettingsSection.DOWNLOAD -> DownloadContent(state, compact, onAction)
+        SettingsSection.STORAGE -> StorageContent(state, availableStorageBytes, compact, onAction, onOpenDownloads)
+        SettingsSection.ABOUT -> AboutContent(compact)
+    }
+}
+
+@Composable
+private fun SettingSubhead(text: String, compact: Boolean) {
+    Text(
+        text,
+        modifier = Modifier.padding(top = if (compact) 20.dp else 30.dp, bottom = if (compact) 10.dp else 14.dp),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun SettingDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+}
+
+// ---------------------------------------------------------------------------
+// 外观
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun AppearanceContent(
+    state: SettingsUiState,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+) {
+    val prefs = state.preferences
+    SettingSubhead("主题模式", compact)
+    ThemePicker(
+        selected = prefs.themeMode,
+        dynamicColor = prefs.dynamicColor,
+        amoledBlack = prefs.amoledBlack,
+        onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(themeMode = mode) }) },
+        accent = prefs.accent,
+        compact = compact,
+    )
+    SettingSubhead("主题色", compact)
+    ThemeAccentPicker(
+        selected = prefs.accent,
+        onSelect = { accent -> onAction(SettingsUiAction.UpdatePrefs { it.copy(accent = accent, dynamicColor = false) }) },
+        compact = compact,
+    )
+    SettingSubhead("首页", compact)
+    SettingOptionRow(
+        label = "默认布局",
+        options = listOf(FeedCardMode.LARGE to "网格", FeedCardMode.COMPACT to "列表"),
+        selected = prefs.feedCardMode,
+        onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(feedCardMode = mode) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingLinkRow(
+        title = "浏览与阅读",
+        subtitle = "字号、行宽和长图缩放",
+        onClick = { onAction(SettingsUiAction.SelectSection(SettingsSection.READING, openDetailOnCompact = true)) },
+    )
+    SettingDivider()
+    SettingSubhead("更多外观", compact)
+    SettingSwitchRow(
+        title = "跟随系统配色",
+        subtitle = "Android 12 及以上可使用壁纸配色",
+        checked = prefs.dynamicColor,
+        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(dynamicColor = checked) }) },
+    )
+    SettingDivider()
+    SettingSwitchRow(
+        title = "纯黑背景",
+        subtitle = "深色模式下使用纯黑色，适合 OLED 屏幕",
+        checked = prefs.amoledBlack,
+        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(amoledBlack = checked) }) },
+    )
+    SettingDivider()
+    SettingSwitchRow(
+        title = "封面取色",
+        subtitle = "阅读时用封面色点缀工具栏和按钮",
+        checked = prefs.detailCoverDynamicColor,
+        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(detailCoverDynamicColor = checked) }) },
+    )
+    SettingDivider()
+    SettingSwitchRow(
+        title = "悬浮导航栏",
+        subtitle = "窄屏下将底部导航悬浮在内容上方",
+        checked = prefs.floatingNavBar,
+        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(floatingNavBar = checked) }) },
+    )
+    SettingDivider()
+}
+
+// ---------------------------------------------------------------------------
+// 浏览与阅读
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun ReadingContent(
+    state: SettingsUiState,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+) {
+    val prefs = state.preferences
+    SettingSubhead("阅读预览", compact)
+    ReadingPreview(prefs.bodyTextSizeSp, compact)
+    SettingOptionRow(
+        label = "正文字号",
+        options = listOf(14 to "小", 16 to "标准", 18 to "大号", 20 to "特大"),
+        selected = prefs.bodyTextSizeSp,
+        onSelect = { size -> onAction(SettingsUiAction.UpdatePrefs { it.copy(bodyTextSizeSp = size) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingOptionRow(
+        label = "宽屏正文最大行宽",
+        options = listOf(600 to "600", 680 to "680", 720 to "720", 760 to "760"),
+        selected = prefs.maxLineWidthDp,
+        onSelect = { width -> onAction(SettingsUiAction.UpdatePrefs { it.copy(maxLineWidthDp = width) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingOptionRow(
+        label = "阅读进度恢复",
+        options = listOf(
+            AnchorRestoreMode.BANNER to "轻提示恢复",
+            AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY to "自动恢复",
+        ),
+        selected = prefs.anchorRestoreMode,
+        onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(anchorRestoreMode = mode) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingOptionRow(
+        label = "长图双击放大",
+        options = listOf(2.0f to "2.0×", 2.5f to "2.5×", 3.5f to "3.5×"),
+        selected = prefs.tallImageDoubleTapScale,
+        onSelect = { scale -> onAction(SettingsUiAction.UpdatePrefs { it.copy(tallImageDoubleTapScale = scale) }) },
+        compact = compact,
+    )
+    SettingDivider()
+}
+
+@Composable
+private fun ReadingPreview(bodyTextSizeSp: Int, compact: Boolean) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(if (compact) 20.dp else 24.dp)) {
+            Text(
+                "阅读，从一段舒服的字号开始",
+                fontFamily = ReadingSerif,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "这一段文字用来预览正文字号与行宽的效果。调整后，文章正文会按同样的字号与行距排版。",
+                style = MaterialTheme.typography.bodyLarge.readerBody(bodyTextSizeSp, compact),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 视频播放
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PlaybackContent(
+    state: SettingsUiState,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+) {
+    val prefs = state.preferences
+    SettingSubhead("播放", compact)
+    SettingOptionRow(
+        label = "续播方式",
+        options = listOf(
+            VideoResumeMode.ASK_WITH_RESTART_HINT to "每次询问",
+            VideoResumeMode.AUTO_WITH_RESTART_HINT to "自动续播",
+            VideoResumeMode.ALWAYS_RESTART to "从头播放",
+        ),
+        selected = prefs.videoResumeMode,
+        onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(videoResumeMode = mode) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingOptionRow(
+        label = "偏好视频编码",
+        options = listOf(
+            PreferredVideoQuality.H264 to "H.264 优先",
+            PreferredVideoQuality.H265 to "H.265 优先",
+        ),
+        selected = prefs.preferredVideoQuality,
+        onSelect = { quality -> onAction(SettingsUiAction.UpdatePrefs { it.copy(preferredVideoQuality = quality) }) },
+        compact = compact,
+    )
+    SettingDivider()
+}
+
+// ---------------------------------------------------------------------------
+// 网络
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun NetworkContent(
+    state: SettingsUiState,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+) {
+    val status = state.networkStatus
+    val transportLabel = when (status.transport) {
+        NetworkTransport.WIFI -> "Wi-Fi 已连接"
+        NetworkTransport.CELLULAR -> "移动网络已连接"
+        NetworkTransport.OTHER -> "网络已连接"
+        NetworkTransport.OFFLINE -> "离线"
+    }
+    SettingSubhead("网络状态", compact)
+    SettingValueRow("连接状态", transportLabel)
+    SettingValueRow("请求数", state.metrics.requests.toString())
+    SettingValueRow("缓存命中", "${state.metrics.hits}（过期 ${state.metrics.staleHits}）")
+    SettingValueRow("请求合并", state.metrics.joined.toString())
+    state.metrics.discoveryMs?.let { SettingValueRow("上次选线用时", "$it ms") }
+    state.metrics.lastPageMs?.let { SettingValueRow("最近页面", "$it ms") }
+    if (state.metrics.retries > 0) SettingValueRow("换线重试", "${state.metrics.retries} 次")
+    state.metrics.lastFailure?.let { SettingValueRow("最近错误", it.networkErrorLabel()) }
+
+    SettingSubhead("站点线路", compact)
+    if (state.routes.isEmpty()) {
+        Text(
+            "暂无线路记录，点击下方刷新检测",
+            modifier = Modifier.padding(vertical = 8.dp),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        state.routes.forEach { route ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(route.hostLabel, Modifier.weight(1f), fontSize = 15.sp)
+                Text(
+                    buildString {
+                        append(
+                            when {
+                                route.active -> "当前"
+                                route.healthy -> "可用"
+                                else -> route.error?.networkErrorLabel() ?: "未测速"
+                            },
+                        )
+                        route.latencyMs?.let { append(" · ${it}ms") }
+                    },
+                    fontSize = 13.sp,
+                    color = if (route.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+    }
+    Spacer(Modifier.height(8.dp))
+    Button(onClick = { onAction(SettingsUiAction.RefreshRoutes) }, enabled = !state.isRefreshingRoutes) {
+        Text(if (state.isRefreshingRoutes) "正在刷新…" else "刷新可用线路")
+    }
+}
+
+@Composable
+private fun SettingValueRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), fontSize = 15.sp)
+        Text(value, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 带箭头的设置行：点开跳转到对应的功能页（例如「已下载内容」→ 下载中心）。 */
+@Composable
+private fun SettingLinkRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), fontSize = 15.sp)
+        Text(value, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AppIcon(
+            AppIcons.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.padding(start = 6.dp).size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -583,4 +698,300 @@ private fun String.networkErrorLabel(): String = when (this) {
     "NOT_FOUND" -> "页面已失效"
     "UNKNOWN" -> "未知错误"
     else -> this
+}
+
+// ---------------------------------------------------------------------------
+// 下载设置
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun DownloadContent(
+    state: SettingsUiState,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+) {
+    val prefs = state.preferences
+    SettingSubhead("下载偏好", compact)
+    SettingSwitchRow(
+        title = "允许使用移动网络",
+        subtitle = "关闭时仅在 Wi-Fi 下下载",
+        checked = !prefs.wifiOnlyDownloads,
+        onCheckedChange = { allowed ->
+            onAction(SettingsUiAction.UpdatePrefs { it.copy(wifiOnlyDownloads = !allowed) })
+        },
+    )
+    SettingDivider()
+    SettingOptionRow(
+        label = "同时下载",
+        options = listOf(1 to "1 个", 2 to "2 个", 3 to "3 个"),
+        selected = prefs.maxParallelDownloads,
+        onSelect = { count -> onAction(SettingsUiAction.UpdatePrefs { it.copy(maxParallelDownloads = count) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingOptionRow(
+        label = "最低剩余空间（MB）",
+        options = listOf(128 to "128", 256 to "256", 512 to "512", 1024 to "1024"),
+        selected = prefs.minFreeStorageMb,
+        onSelect = { mb -> onAction(SettingsUiAction.UpdatePrefs { it.copy(minFreeStorageMb = mb) }) },
+        compact = compact,
+    )
+    SettingDivider()
+    SettingSwitchRow(
+        title = "启动时自动校验归档完整性",
+        subtitle = "检查已保存的文件是否完整",
+        checked = prefs.autoReconcileOnStart,
+        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(autoReconcileOnStart = checked) }) },
+    )
+    SettingDivider()
+    SettingSubhead("本地文件", compact)
+    SettingLinkRow(
+        icon = AppIcons.Storage,
+        title = "管理存储",
+        subtitle = "${formatBytes(state.archiveBytes)} 已下载",
+        onClick = { onAction(SettingsUiAction.SelectSection(SettingsSection.STORAGE, openDetailOnCompact = true)) },
+    )
+    SettingDivider()
+}
+
+// ---------------------------------------------------------------------------
+// 存储与缓存
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun StorageContent(
+    state: SettingsUiState,
+    availableStorageBytes: Long?,
+    compact: Boolean,
+    onAction: (SettingsUiAction) -> Unit,
+    onOpenDownloads: (() -> Unit)? = null,
+) {
+    SettingSubhead("本机空间", compact)
+    Text(
+        text = availableStorageBytes?.let { formatBytes(it) } ?: "—",
+        fontSize = 34.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text("可用空间", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(16.dp))
+    SettingDivider()
+
+    SettingSubhead("存储明细", compact)
+    if (onOpenDownloads != null) {
+        SettingLinkRow(
+            label = "已下载内容",
+            value = "${state.archiveCount} 项 · ${formatBytes(state.archiveBytes)}",
+            onClick = onOpenDownloads,
+        )
+    } else {
+        SettingValueRow("已下载内容", "${state.archiveCount} 项 · ${formatBytes(state.archiveBytes)}")
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("图片缓存", fontSize = 15.sp)
+            Text(
+                "只清除图片临时缓存，不会删除已下载内容 · ${formatBytes(state.imageCacheBytes)}",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { onAction(SettingsUiAction.ClearImageCache) }) { Text("清理") }
+    }
+    SettingDivider()
+    SettingValueRow(
+        "归档完整性校验",
+        if (state.isReconciling) "校验中…" else "检查已保存文件是否完整",
+    )
+    Spacer(Modifier.height(8.dp))
+    Button(onClick = { onAction(SettingsUiAction.ReconcileArchives) }, enabled = !state.isReconciling) {
+        Text(if (state.isReconciling) "校验中…" else "校验归档完整性")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 关于
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun AboutContent(compact: Boolean) {
+    var dialog by remember { mutableStateOf<String?>(null) }
+    Spacer(Modifier.height(if (compact) 16.dp else 24.dp))
+    Text(
+        "MRDS",
+        fontSize = 48.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text("阅读与收藏", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SettingSubhead("关于", compact)
+    SettingLinkRow(
+        icon = AppIcons.Description,
+        title = "开源许可",
+        subtitle = "Material Symbols Rounded、开源组件",
+        onClick = { dialog = "license" },
+    )
+    SettingDivider()
+    SettingLinkRow(
+        icon = AppIcons.Person,
+        title = "本地数据说明",
+        subtitle = "",
+        onClick = { dialog = "privacy" },
+    )
+    SettingDivider()
+
+    if (dialog != null) {
+        AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(if (dialog == "license") "开源许可" else "本地数据说明") },
+            text = {
+                Text(
+                    if (dialog == "license") {
+                        "Material Symbols Rounded · Google\nApache License 2.0 · 字形子集及编码调整\n\nKtor · Room 3 · Navigation 3 · Material 3 Expressive · Coil 3 · Media3"
+                    } else {
+                        "浏览历史、收藏、稍后看、下载内容与设置都保存在本机数据库；不会上传到服务器。"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { dialog = null }) { Text("关闭") }
+            },
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 通用行
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun <T> SettingOptionRow(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    compact: Boolean,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            label,
+            Modifier.weight(1f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        SettingChoiceGroup(options = options, selected = selected, onSelect = onSelect, compact = compact)
+    }
+}
+
+@Composable
+private fun <T> SettingChoiceGroup(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    compact: Boolean,
+) {
+    Row(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { index, (value, label) ->
+            val chosen = value == selected
+            val shape = when {
+                chosen -> RoundedCornerShape(24.dp)
+                options.size == 1 -> RoundedCornerShape(24.dp)
+                index == 0 -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 5.dp, bottomEnd = 5.dp)
+                index == options.lastIndex -> RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 22.dp, bottomEnd = 22.dp)
+                else -> RoundedCornerShape(5.dp)
+            }
+            Surface(
+                selected = chosen,
+                onClick = { onSelect(value) },
+                shape = shape,
+                color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.height(38.dp),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = if (compact) 10.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (chosen) {
+                        AppIcon(AppIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        label,
+                        fontSize = if (compact) 13.sp else 14.sp,
+                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingLinkRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    icon: AppIcons? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .padding(vertical = 12.dp)
+            .heightIn(min = 60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(19.dp),
+    ) {
+        if (icon != null) {
+            AppIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
