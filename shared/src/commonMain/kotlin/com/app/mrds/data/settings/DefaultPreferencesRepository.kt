@@ -7,6 +7,7 @@ import com.app.mrds.core.model.AnchorRestoreMode
 import com.app.mrds.core.model.AppPreferences
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.model.PreferredVideoQuality
+import com.app.mrds.core.model.ThemeAccent
 import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.model.VideoResumeMode
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 internal data class AppPreferencesDto(
     val themeMode: String = ThemeMode.SYSTEM.name,
+    val accent: String = ThemeAccent.GREEN.name,
     val amoledBlack: Boolean = false,
     val dynamicColor: Boolean = true,
     val detailCoverDynamicColor: Boolean = true,
@@ -39,6 +41,7 @@ internal data class AppPreferencesDto(
 
 internal fun AppPreferencesDto.toDomain(): AppPreferences = AppPreferences(
     themeMode = enumOrDefault(themeMode, ThemeMode.SYSTEM),
+    accent = enumOrDefault(accent, ThemeAccent.GREEN),
     amoledBlack = amoledBlack,
     dynamicColor = dynamicColor,
     detailCoverDynamicColor = detailCoverDynamicColor,
@@ -59,6 +62,7 @@ internal fun AppPreferencesDto.toDomain(): AppPreferences = AppPreferences(
 
 internal fun AppPreferences.toDto(): AppPreferencesDto = AppPreferencesDto(
     themeMode = themeMode.name,
+    accent = accent.name,
     amoledBlack = amoledBlack,
     dynamicColor = dynamicColor,
     detailCoverDynamicColor = detailCoverDynamicColor,

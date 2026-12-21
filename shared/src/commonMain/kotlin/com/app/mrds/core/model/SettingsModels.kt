@@ -6,6 +6,13 @@ enum class ThemeMode {
     DARK,
 }
 
+/** The three approved theme colours: 松绿 (default), 海蓝, 陶土. */
+enum class ThemeAccent {
+    GREEN,
+    BLUE,
+    CLAY,
+}
+
 enum class FeedCardMode {
     COMPACT,
     LARGE,
@@ -61,6 +68,7 @@ data class RouteHealth(
 
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accent: ThemeAccent = ThemeAccent.GREEN,
     val amoledBlack: Boolean = false,
     val dynamicColor: Boolean = true,
     val detailCoverDynamicColor: Boolean = true,

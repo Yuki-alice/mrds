@@ -4,9 +4,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.expressiveLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -14,7 +16,9 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.app.mrds.core.model.ThemeAccent
 import com.app.mrds.core.model.ThemeMode
+import com.app.mrds.core.ui.icon.ProvideAppIcons
 import kotlin.math.absoluteValue
 
 @Immutable
@@ -30,23 +34,23 @@ internal data class SemanticColors(
 )
 
 private val LightSemanticColors = SemanticColors(
-    hotBadgeContainer = Color(0xFFFFEAE4),
-    hotBadgeContent = Color(0xFFB33818),
-    offlineSuccessContainer = Color(0xFFE3F3EA),
-    offlineSuccessContent = Color(0xFF146C43),
-    warningContainer = Color(0xFFFFF3DC),
-    warningContent = Color(0xFF8C5300),
+    hotBadgeContainer = Color(0xFFFFE9E2),
+    hotBadgeContent = Color(0xFFB03C1C),
+    offlineSuccessContainer = Color(0xFFE2F4EC),
+    offlineSuccessContent = Color(0xFF0E6B4E),
+    warningContainer = Color(0xFFFFF2D6),
+    warningContent = Color(0xFF7C5600),
     mediaScrim = Color(0x99000000),
-    hairlineDivider = Color(0x14000000),
+    hairlineDivider = Color(0x14202C28),
 )
 
 private val DarkSemanticColors = SemanticColors(
-    hotBadgeContainer = Color(0xFF4B2118),
-    hotBadgeContent = Color(0xFFFFB5A0),
-    offlineSuccessContainer = Color(0xFF163826),
-    offlineSuccessContent = Color(0xFF8BE2B0),
-    warningContainer = Color(0xFF44300E),
-    warningContent = Color(0xFFF6C873),
+    hotBadgeContainer = Color(0xFF4A2218),
+    hotBadgeContent = Color(0xFFFFB59D),
+    offlineSuccessContainer = Color(0xFF153B2E),
+    offlineSuccessContent = Color(0xFF93E3C1),
+    warningContainer = Color(0xFF44330E),
+    warningContent = Color(0xFFF7C96E),
     mediaScrim = Color(0xB3000000),
     hairlineDivider = Color(0x1EFFFFFF),
 )
@@ -54,43 +58,182 @@ private val DarkSemanticColors = SemanticColors(
 internal val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
 
 internal object ThemeExtras {
+    // The quiet navigation surface that joins the rail and the spaces between panes.
+    val workspace: Color
+        @Composable @ReadOnlyComposable
+        get() {
+            val colors = MaterialTheme.colorScheme
+            return if (colors.background == Color.Black) Color.Black else colors.surfaceContainerLow
+        }
+
     val semantic: SemanticColors
         @Composable
         @ReadOnlyComposable
         get() = LocalSemanticColors.current
 }
 
-// Neutral content surfaces while keeping MD3 Expressive brand / dynamic accents on chrome.
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val ExpressiveSeedLight: ColorScheme = expressiveLightColorScheme().copy(
-    primary = Color(0xFF285EA7),
+/**
+ * MRDS Complete palette — white content surfaces, a pale green-tinted chrome, ink-green accents.
+ * The raw anchors come from the approved design: #FFFFFF / #F1F6F4 / #181F1D / #646D69 / #E2E8E5
+ * / #006956 / #B8EFDD.
+ */
+private val InkGreenLight: ColorScheme = lightColorScheme(
+    primary = Color(0xFF006956),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD6E3FF),
-    onPrimaryContainer = Color(0xFF001B3E),
-    secondary = Color(0xFF4F5F78),
+    primaryContainer = Color(0xFFB8EFDD),
+    onPrimaryContainer = Color(0xFF054B3D),
+    secondary = Color(0xFF4A635C),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD7E3F8),
-    onSecondaryContainer = Color(0xFF101C2F),
-    tertiary = Color(0xFF6B5778),
+    secondaryContainer = Color(0xFFCDE9E0),
+    onSecondaryContainer = Color(0xFF0B3B31),
+    tertiary = Color(0xFF44655B),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFF3DAFF),
-    onTertiaryContainer = Color(0xFF251432),
+    tertiaryContainer = Color(0xFFC7E9DE),
+    onTertiaryContainer = Color(0xFF0C3D32),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF181F1D),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF181F1D),
+    surfaceVariant = Color(0xFFE7EEEA),
+    onSurfaceVariant = Color(0xFF646D69),
+    surfaceTint = Color(0xFF006956),
+    inverseSurface = Color(0xFF2C3330),
+    inverseOnSurface = Color(0xFFEFF5F2),
+    inversePrimary = Color(0xFF86D9BE),
+    outline = Color(0xFF7C8782),
+    outlineVariant = Color(0xFFE2E8E5),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFDCE4E1),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF1F6F4),
+    surfaceContainer = Color(0xFFEDF3F0),
+    surfaceContainerHigh = Color(0xFFE8EFEC),
+    surfaceContainerHighest = Color(0xFFE2E8E5),
+    primaryFixed = Color(0xFFB8EFDD),
+    primaryFixedDim = Color(0xFF86D9BE),
+    onPrimaryFixed = Color(0xFF054B3D),
+    onPrimaryFixedVariant = Color(0xFF0A5B4A),
+    secondaryFixed = Color(0xFFCDE9E0),
+    secondaryFixedDim = Color(0xFFA8CCC0),
+    onSecondaryFixed = Color(0xFF0B3B31),
+    onSecondaryFixedVariant = Color(0xFF314A44),
+    tertiaryFixed = Color(0xFFC7E9DE),
+    tertiaryFixedDim = Color(0xFFA8CCC0),
+    onTertiaryFixed = Color(0xFF0C3D32),
+    onTertiaryFixedVariant = Color(0xFF2C4A43),
 )
 
-private val ExpressiveSeedDark: ColorScheme = darkColorScheme().copy(
-    primary = Color(0xFFA9C7FF),
-    onPrimary = Color(0xFF003063),
-    primaryContainer = Color(0xFF0B458B),
-    onPrimaryContainer = Color(0xFFD6E3FF),
-    secondary = Color(0xFFBBC7DF),
-    onSecondary = Color(0xFF253145),
-    secondaryContainer = Color(0xFF3C475C),
-    onSecondaryContainer = Color(0xFFD7E3F8),
-    tertiary = Color(0xFFD7BEE4),
-    onTertiary = Color(0xFF3B2948),
-    tertiaryContainer = Color(0xFF52405F),
-    onTertiaryContainer = Color(0xFFF3DAFF),
+private val InkGreenDark: ColorScheme = darkColorScheme(
+    primary = Color(0xFF83DEC1),
+    onPrimary = Color(0xFF05392C),
+    primaryContainer = Color(0xFF255747),
+    onPrimaryContainer = Color(0xFFAFF3D9),
+    secondary = Color(0xFFA8CCC0),
+    onSecondary = Color(0xFF0B3B31),
+    secondaryContainer = Color(0xFF2C4A43),
+    onSecondaryContainer = Color(0xFFC6E9DF),
+    tertiary = Color(0xFF8ACFC0),
+    onTertiary = Color(0xFF053930),
+    tertiaryContainer = Color(0xFF255048),
+    onTertiaryContainer = Color(0xFFBEEFE4),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF121615),
+    onBackground = Color(0xFFF0F5F2),
+    surface = Color(0xFF121615),
+    onSurface = Color(0xFFF0F5F2),
+    surfaceVariant = Color(0xFF232C29),
+    onSurfaceVariant = Color(0xFFB9C4BF),
+    surfaceTint = Color(0xFF83DEC1),
+    inverseSurface = Color(0xFFE0E8E4),
+    inverseOnSurface = Color(0xFF2A3330),
+    inversePrimary = Color(0xFF006956),
+    outline = Color(0xFF7C8883),
+    outlineVariant = Color(0xFF2E3633),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF35403C),
+    surfaceDim = Color(0xFF121615),
+    surfaceContainerLowest = Color(0xFF0C100F),
+    surfaceContainerLow = Color(0xFF171E1C),
+    surfaceContainer = Color(0xFF1A211F),
+    surfaceContainerHigh = Color(0xFF1E2623),
+    surfaceContainerHighest = Color(0xFF2A322F),
+    primaryFixed = Color(0xFFB8EFDD),
+    primaryFixedDim = Color(0xFF83DEC1),
+    onPrimaryFixed = Color(0xFF054B3D),
+    onPrimaryFixedVariant = Color(0xFF0A5B4A),
+    secondaryFixed = Color(0xFFCDE9E0),
+    secondaryFixedDim = Color(0xFFA8CCC0),
+    onSecondaryFixed = Color(0xFF0B3B31),
+    onSecondaryFixedVariant = Color(0xFF314A44),
+    tertiaryFixed = Color(0xFFC7E9DE),
+    tertiaryFixedDim = Color(0xFFA8CCC0),
+    onTertiaryFixed = Color(0xFF0C3D32),
+    onTertiaryFixedVariant = Color(0xFF2C4A43),
 )
+
+/** The three approved theme colours: 松绿 (default), 海蓝, 陶土. */
+internal fun ColorScheme.withThemeAccent(accent: ThemeAccent, dark: Boolean): ColorScheme =
+    when (accent) {
+        ThemeAccent.GREEN -> this
+        ThemeAccent.BLUE -> if (!dark) copy(
+            primary = Color(0xFF2C5D98),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFCEE3FF),
+            onPrimaryContainer = Color(0xFF0B437B),
+            secondaryContainer = Color(0xFFD8E5F8),
+            onSecondaryContainer = Color(0xFF102E4E),
+            surfaceTint = Color(0xFF2C5D98),
+            surfaceContainerLow = Color(0xFFF1F5FB),
+            surfaceContainer = Color(0xFFEAF1FA),
+            surfaceContainerHigh = Color(0xFFE7EEF6),
+            surfaceContainerHighest = Color(0xFFDCE6F1),
+        ) else copy(
+            primary = Color(0xFFABCAFA),
+            onPrimary = Color(0xFF0B2D4E),
+            primaryContainer = Color(0xFF304D70),
+            onPrimaryContainer = Color(0xFFE2EEFF),
+            secondaryContainer = Color(0xFF20344A),
+            onSecondaryContainer = Color(0xFFD6E6FF),
+            surfaceTint = Color(0xFFABCAFA),
+            surfaceContainerLow = Color(0xFF171E26),
+            surfaceContainer = Color(0xFF1A2129),
+            surfaceContainerHigh = Color(0xFF1E2630),
+            surfaceContainerHighest = Color(0xFF2A333F),
+        )
+        ThemeAccent.CLAY -> if (!dark) copy(
+            primary = Color(0xFF945034),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFFFDBCA),
+            onPrimaryContainer = Color(0xFF703B24),
+            secondaryContainer = Color(0xFFF6E0D3),
+            onSecondaryContainer = Color(0xFF4A2B1C),
+            surfaceTint = Color(0xFF945034),
+            surfaceContainerLow = Color(0xFFFAF3EE),
+            surfaceContainer = Color(0xFFFCF4EE),
+            surfaceContainerHigh = Color(0xFFF6EBE4),
+            surfaceContainerHighest = Color(0xFFF0E1D8),
+        ) else copy(
+            primary = Color(0xFFFFBC99),
+            onPrimary = Color(0xFF552B16),
+            primaryContainer = Color(0xFF653821),
+            onPrimaryContainer = Color(0xFFFFE2CE),
+            secondaryContainer = Color(0xFF412A1F),
+            onSecondaryContainer = Color(0xFFFFDBC8),
+            surfaceTint = Color(0xFFFFBC99),
+            surfaceContainerLow = Color(0xFF1E1917),
+            surfaceContainer = Color(0xFF221B18),
+            surfaceContainerHigh = Color(0xFF2A211D),
+            surfaceContainerHighest = Color(0xFF382C26),
+        )
+    }
 
 private val CoverPaletteAccents = listOf(
     Color(0xFF2E639E),
@@ -110,58 +253,62 @@ private val CoverPaletteAccentsDark = listOf(
     Color(0xFFCBBDF4),
 )
 
+/**
+ * Design-neutral content surfaces used when a dynamic (wallpaper-derived) scheme is active:
+ * the accent may change, but the reading surface stays white / ink text like the approved design.
+ */
 internal fun ColorScheme.withNeutralReadingSurfaces(
     isDark: Boolean,
     amoledBlack: Boolean,
 ): ColorScheme {
     if (!isDark) {
         return copy(
-            background = Color(0xFFFAFAFA),
-            onBackground = Color(0xFF18181B),
+            background = Color(0xFFFFFFFF),
+            onBackground = Color(0xFF181F1D),
             surface = Color(0xFFFFFFFF),
-            onSurface = Color(0xFF18181B),
-            surfaceVariant = Color(0xFFE8E8ED),
-            onSurfaceVariant = Color(0xFF52525B),
+            onSurface = Color(0xFF181F1D),
+            surfaceVariant = Color(0xFFE7EEEA),
+            onSurfaceVariant = Color(0xFF646D69),
             surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF5F5F7),
-            surfaceContainer = Color(0xFFEFEFF2),
-            surfaceContainerHigh = Color(0xFFE9E9EE),
-            surfaceContainerHighest = Color(0xFFE2E2E8),
-            outline = Color(0xFF8E8E98),
-            outlineVariant = Color(0xFFDCDCDE),
+            surfaceContainerLow = Color(0xFFF1F6F4),
+            surfaceContainer = Color(0xFFEDF3F0),
+            surfaceContainerHigh = Color(0xFFE8EFEC),
+            surfaceContainerHighest = Color(0xFFE2E8E5),
+            outline = Color(0xFF7C8782),
+            outlineVariant = Color(0xFFE2E8E5),
         )
     }
     if (amoledBlack) {
         return copy(
             background = Color(0xFF000000),
-            onBackground = Color(0xFFF4F4F5),
+            onBackground = Color(0xFFF0F5F2),
             surface = Color(0xFF000000),
-            onSurface = Color(0xFFF4F4F5),
-            surfaceVariant = Color(0xFF1B1B1F),
-            onSurfaceVariant = Color(0xFFA1A1AA),
+            onSurface = Color(0xFFF0F5F2),
+            surfaceVariant = Color(0xFF1B2220),
+            onSurfaceVariant = Color(0xFFB9C4BF),
             surfaceContainerLowest = Color(0xFF000000),
-            surfaceContainerLow = Color(0xFF0A0A0C),
-            surfaceContainer = Color(0xFF121215),
-            surfaceContainerHigh = Color(0xFF1A1A1E),
-            surfaceContainerHighest = Color(0xFF232328),
-            outline = Color(0xFF62626B),
-            outlineVariant = Color(0xFF27272C),
+            surfaceContainerLow = Color(0xFF0C100F),
+            surfaceContainer = Color(0xFF101514),
+            surfaceContainerHigh = Color(0xFF161C1A),
+            surfaceContainerHighest = Color(0xFF1F2624),
+            outline = Color(0xFF7C8883),
+            outlineVariant = Color(0xFF2E3633),
         )
     }
     return copy(
-        background = Color(0xFF121214),
-        onBackground = Color(0xFFF4F4F5),
-        surface = Color(0xFF161618),
-        onSurface = Color(0xFFF4F4F5),
-        surfaceVariant = Color(0xFF27272C),
-        onSurfaceVariant = Color(0xFFA1A1AA),
-        surfaceContainerLowest = Color(0xFF0E0E10),
-        surfaceContainerLow = Color(0xFF1C1C1F),
-        surfaceContainer = Color(0xFF222226),
-        surfaceContainerHigh = Color(0xFF2A2A2F),
-        surfaceContainerHighest = Color(0xFF323238),
-        outline = Color(0xFF71717A),
-        outlineVariant = Color(0xFF2E2E34),
+        background = Color(0xFF121615),
+        onBackground = Color(0xFFF0F5F2),
+        surface = Color(0xFF121615),
+        onSurface = Color(0xFFF0F5F2),
+        surfaceVariant = Color(0xFF232C29),
+        onSurfaceVariant = Color(0xFFB9C4BF),
+        surfaceContainerLowest = Color(0xFF0C100F),
+        surfaceContainerLow = Color(0xFF171E1C),
+        surfaceContainer = Color(0xFF1A211F),
+        surfaceContainerHigh = Color(0xFF1E2623),
+        surfaceContainerHighest = Color(0xFF2A322F),
+        outline = Color(0xFF7C8883),
+        outlineVariant = Color(0xFF2E3633),
     )
 }
 
@@ -200,6 +347,7 @@ internal fun AppTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     amoledBlack: Boolean = false,
     dynamicColor: Boolean = true,
+    accent: ThemeAccent = ThemeAccent.GREEN,
     colorSchemeOverride: ColorScheme? = null,
     content: @Composable () -> Unit,
 ) {
@@ -209,22 +357,43 @@ internal fun AppTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val dynamicScheme = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
-    val resolvedScheme = (colorSchemeOverride ?: dynamicScheme ?: if (darkTheme) {
-        ExpressiveSeedDark
-    } else {
-        ExpressiveSeedLight
-    }).withNeutralReadingSurfaces(
-        isDark = darkTheme,
-        amoledBlack = amoledBlack,
-    )
+    val resolvedScheme = appColorScheme(darkTheme, dynamicColor, amoledBlack, colorSchemeOverride, accent)
     val semantic = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
     CompositionLocalProvider(LocalSemanticColors provides semantic) {
         MaterialExpressiveTheme(
             colorScheme = resolvedScheme,
             motionScheme = MotionScheme.expressive(),
-            content = content,
+            typography = AppTypography,
+            content = { ProvideAppIcons(content) },
         )
     }
 }
+
+@Composable
+internal fun appColorScheme(
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+    amoledBlack: Boolean,
+    colorSchemeOverride: ColorScheme? = null,
+    accent: ThemeAccent = ThemeAccent.GREEN,
+): ColorScheme {
+    val dynamicScheme = if (dynamicColor && colorSchemeOverride == null) platformDynamicColorScheme(darkTheme) else null
+    if (colorSchemeOverride != null) return colorSchemeOverride.withNeutralReadingSurfaces(darkTheme, amoledBlack)
+    if (dynamicScheme != null) return dynamicScheme.withNeutralReadingSurfaces(darkTheme, amoledBlack)
+    val base = (if (darkTheme) InkGreenDark else InkGreenLight).withThemeAccent(accent, darkTheme)
+    return base.withNeutralReadingSurfaces(darkTheme, amoledBlack)
+}
+
+/** Kept for callers that only need the accent-name label; theme accents are persisted as ThemeAccent. */
+internal val ThemeAccent.displayName: String
+    get() = when (this) {
+        ThemeAccent.GREEN -> "松绿"
+        ThemeAccent.BLUE -> "海蓝"
+        ThemeAccent.CLAY -> "陶土"
+    }
+
+// Unused alias kept so old imports of the previous expressive seed keep compiling during the refactor.
+@Suppress("unused")
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun expressiveSeedFallback(): ColorScheme = expressiveLightColorScheme()

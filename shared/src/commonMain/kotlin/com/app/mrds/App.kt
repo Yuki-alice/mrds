@@ -32,6 +32,7 @@ internal fun AppRoot(
 
         AppTheme(
             themeMode = preferences.themeMode,
+            accent = preferences.accent,
             amoledBlack = preferences.amoledBlack,
             dynamicColor = preferences.dynamicColor,
         ) {
