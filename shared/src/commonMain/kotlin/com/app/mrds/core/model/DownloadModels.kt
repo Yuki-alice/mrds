@@ -58,6 +58,8 @@ enum class ArchiveTypeFilter {
 
 data class ArchiveAsset(
     val mediaId: String,
+    val legacyMediaId: String? = null,
+    val legacyBlockId: String? = null,
     val kind: ArchiveAssetKind,
     val sourceUrl: String,
     val relativePath: String,

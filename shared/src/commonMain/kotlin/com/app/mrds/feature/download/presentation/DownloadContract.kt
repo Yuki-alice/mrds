@@ -34,6 +34,7 @@ internal sealed interface DownloadUiAction : UiAction {
     data class OpenMedia(val postId: String, val mediaId: String, val isVideo: Boolean) : DownloadUiAction
     data class DeleteArchive(val postId: String) : DownloadUiAction
     data class DeleteMediaAsset(val postId: String, val mediaId: String) : DownloadUiAction
+    data class RepairMedia(val postId: String, val mediaId: String) : DownloadUiAction
     data class PauseTask(val taskId: String) : DownloadUiAction
     data class ResumeTask(val taskId: String) : DownloadUiAction
     data class RetryTask(val taskId: String) : DownloadUiAction

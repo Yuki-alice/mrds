@@ -6,6 +6,7 @@ import com.app.mrds.core.model.ArchiveAssetKind
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
+import com.app.mrds.feature.detail.presentation.model.DownloadedViewerImage
 import kotlinx.coroutines.Job
 
 internal class DownloadedMediaViewerViewModel(

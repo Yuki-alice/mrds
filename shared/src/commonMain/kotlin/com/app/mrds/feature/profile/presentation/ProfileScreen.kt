@@ -56,6 +56,7 @@ import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.feature.profile.presentation.model.ProfileShelf
 import kotlin.time.Clock
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject

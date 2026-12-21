@@ -43,7 +43,7 @@ import com.app.mrds.feature.download.presentation.DownloadUiState
 import com.app.mrds.feature.feed.presentation.FeedScreen
 import com.app.mrds.feature.feed.presentation.FeedUiState
 import com.app.mrds.feature.feed.presentation.toFeedLayout
-import com.app.mrds.feature.profile.presentation.ProfileShelf
+import com.app.mrds.feature.profile.presentation.model.ProfileShelf
 import com.app.mrds.feature.profile.presentation.ProfileUiState
 import com.app.mrds.feature.profile.presentation.ProfileScreen
 import com.app.mrds.feature.search.presentation.SearchScreen

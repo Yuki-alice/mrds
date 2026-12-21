@@ -80,7 +80,7 @@ class PostArchiveFormatTest {
             ).validateStructure()
         }
         assertFailsWith<IllegalArgumentException> {
-            dto.copy(schemaVersion = 2).validateStructure()
+            dto.copy(schemaVersion = 3).validateStructure()
         }
     }
 

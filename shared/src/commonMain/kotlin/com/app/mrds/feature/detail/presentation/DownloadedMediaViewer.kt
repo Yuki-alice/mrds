@@ -46,6 +46,7 @@ import com.app.mrds.core.ui.component.rememberArticleZoomState
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import com.app.mrds.feature.detail.presentation.model.DownloadedViewerImage
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.readBytes

@@ -1,6 +1,6 @@
 # `mrds.com` 第三方客户端架构设计文档（v1.6）
 
-2026-12-13 · Android、iOS、Desktop（JVM）· 首版设计基线
+2026-12-13 · Android、iOS、Desktop（JVM）· 首版设计基线（2026-12-21 校对）
 
 ## 1. 首版目标
 
@@ -19,7 +19,7 @@
 
 ### 1.1 一级导航与页面归属
 
-首版固定为 **首页、下载、我的**，默认进入「首页」。手机底部导航和宽窗侧边导航使用相同的入口顺序。当前工程只有信息流空状态，以下为目标设计，实施顺序见[项目计划](ROADMAP.md)。
+首版固定为 **首页、下载、我的**，默认进入「首页」。手机底部导航和宽窗侧边导航使用相同的入口顺序。以下为设计基线；界面已按[设计规格](DESIGN_SPEC.md)实现（2026-12-21），实施顺序见[项目计划](ROADMAP.md)。
 
 | 一级入口 | 默认内容 | 页面内操作 |
 | --- | --- | --- |
@@ -56,11 +56,11 @@
 | 领域 | 现有实现 |
 | --- | --- |
 | 构建 | Kotlin 与 Compose Compiler 插件 `2.5.0`、CMP `1.13.0`、KSP2 `2.3.15`。Android 使用 `compileSdk 37.1+`、`minSdk 24`，采用 AGP 9.3.1、Gradle Wrapper 9.9.3 和 JDK 21。 |
-| UI 与装配 | CMP Material 3、Navigation 3、Koin `4.2.2`。Koin 使用 DSL，在 `:shared` 装配，JVM 测试用 `verify()` 检查依赖图。正式页面计划采用 MVI 和 `StateFlow`。 |
+| UI 与装配 | CMP Material 3、Navigation 3、Koin `4.2.2`。Koin 使用 DSL，在 `:shared` 装配，JVM 测试用 `verify()` 检查依赖图。页面采用 MVI 与 `StateFlow`（`BaseViewModel`）。 |
 | 网络与解析 | Ktor Client `3.6.2`（Android OkHttp、iOS Darwin、Desktop CIO、测试 MockEngine）已统一用于图片请求与 `commonMain` 的站点发现（`SiteDirectory`）、公开页面请求（`PublicPages`）；接入 [Connectivity 2.5.4](https://klibs.io/package/dev.jordond.connectivity/connectivity-core) 监控移动端网络，桌面端读取系统网络接口变化。保留 [Fleeksoft Ksoup](https://github.com/fleeksoft/ksoup) 和 kotlinx.serialization，项目编写网页选择器、去广告及业务映射。 |
 | 图片 | [Coil 3.7.0](https://klibs.io/package/io.coil-kt.coil3/coil-compose-core) 和 [Ktor 3 适配](https://klibs.io/package/io.coil-kt.coil3/coil-network-ktor3) 负责下载、去重和缓存，cryptography-kotlin `0.6.0` 还原图床响应。[ZoomImage 1.7.0](https://klibs.io/package/io.github.panpf.zoomimage/zoomimage-compose-coil3-core) 负责缩放、平移和[区域采样](https://github.com/panpf/zoomimage/blob/1.7.0/docs/subsampling.md)。 |
 | 视频与归档 | [MediaMP 0.6.0](https://github.com/open-ani/mediamp/blob/v0.6.0/README.md) 提供共享播放接口，Android 使用 ExoPlayer，iOS 使用 AVKit，Desktop 使用 MPV。Android 已接入 Media3 `1.9.0`（`media3-exoplayer-hls`、`media3-datasource-okhttp`、`DownloadService`、`SimpleCache`、`OkHttpDataSource`）用于原生 HLS/MP4 下载、断点续传、过期刷新、空间守卫、后台 `dataSync` 前台服务及版本化归档导出/校验（`VideoArchiveManifest` / `ArticleArchiveVerifier`），保持 `minSdk 24`。Desktop 使用 `MediaStore.downloadResumable` 支持 HLS 分片级续传、MP4 `Range`/`If-Range` 续传、过期刷新与同格式 `manifest.json` 导出，FFmpeg/FFplay 用作独立对照。跨端文件导出与核验接入 [FileKit 0.17.1](https://klibs.io/package/io.github.vinceglb/filekit-core)（`ArchiveExporter`）。 |
-| 数据 | Room 3 `3.0.3`、`sqlite-bundled 2.7.1`、`BundledSQLiteDriver` 已升级至 schema v3（`1 → 2 → 3` 自动迁移），覆盖帖子索引（`post_index`）、播放进度（`playback_progress`）、本地资料库（`library_post`）、阅读锚点（`reading_anchor`）、下载任务队列（`download_task`）、离线归档（`offline_archive`）与 SQLite FTS4 全文检索（`offline_archive_fts`）。 |
+| 数据 | Room 3 `3.0.3`、`sqlite-bundled 2.7.1`、`BundledSQLiteDriver` 已升级至 schema v4（`1 → 2 → 3 → 4` 自动迁移，含 `app_settings` 与 `offline_archive.isFullPost`），覆盖帖子索引（`post_index`）、播放进度（`playback_progress`）、本地资料库（`library_post`）、阅读锚点（`reading_anchor`）、下载任务队列（`download_task`）、离线归档（`offline_archive`）、应用设置（`app_settings`）与 SQLite FTS4 全文检索（`offline_archive_fts`）。 |
 
 ### 2.2 从 kmp-awesome 选定的库
 
@@ -108,7 +108,7 @@
 
 三端共用 [App.kt](../shared/src/commonMain/kotlin/com/app/mrds/App.kt)。各平台在 `androidMain`、`iosMain`、`jvmMain` 中提供数据库构造器。共享图片与字符串资源放入 `shared/src/commonMain/composeResources/`。
 
-下表路径相对于 [shared/src/commonMain/kotlin/com/app/mrds](../shared/src/commonMain/kotlin/com/app/mrds/)。阶段 B 已完成 `core/model/`、`core/domain/`、`data/content/`、`data/library/`、`data/download/` 及其跨平台适配与 Koin DI 装配；界面层（除现有 `feed/` 占位、`navigation/` 与共享主题/长图组件外）按阶段 C–D 顺序接入。
+下表路径相对于 [shared/src/commonMain/kotlin/com/app/mrds](../shared/src/commonMain/kotlin/com/app/mrds/)。阶段 B–C 与 2026-12-19/21 的界面重构已完成：`core/model/`、`core/domain/`、`data/content/`、`data/library/`、`data/download/` 及平台适配与 Koin DI 已接入，`feature/feed`、`feature/search`、`feature/detail`、`feature/download`、`feature/profile`、`feature/settings` 与 `navigation/`、共享主题/组件均已落地。
 
 | 包路径 | 职责 |
 | --- | --- |
@@ -133,7 +133,7 @@
 
 ## 4. 核心子系统
 
-以下描述目标架构。当前先验证解析、去广告、图片绘制、视频播放与下载、节点追踪和自适应切线，正式界面实现后置。平台完成度见[核心验证记录](CORE_VALIDATION.md)。
+以下描述当前架构与约束。平台完成度与验证证据见[核心验证记录](CORE_VALIDATION.md)。
 
 ### 4.1 MD3 Expressive 与自适应阅读
 

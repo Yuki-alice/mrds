@@ -100,6 +100,7 @@ kotlin {
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
             implementation(libs.navigation3.ui)
+            implementation(libs.navigationevent.compose)
             implementation(libs.material3.adaptive)
             implementation(libs.lifecycle.runtime.compose)
             implementation(libs.lifecycle.viewmodel.navigation3)

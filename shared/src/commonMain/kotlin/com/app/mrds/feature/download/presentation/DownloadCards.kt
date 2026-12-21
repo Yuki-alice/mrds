@@ -413,6 +413,11 @@ internal fun OfflineDetailPane(
 ) {
     val colors = MaterialTheme.colorScheme
     val type = post.downloadedItemType()
+    val repairMediaId = when (type) {
+        DownloadedItemType.IMAGE -> firstImageMediaId
+        DownloadedItemType.VIDEO -> firstVideoMediaId
+        DownloadedItemType.POST -> null
+    }
     val padH = if (compact) 20.dp else 44.dp
     Column(Modifier.fillMaxSize()) {
         DetailTopBar(
@@ -475,6 +480,11 @@ internal fun OfflineDetailPane(
                         onAction(DownloadUiAction.OpenMedia(post.postId, firstVideoMediaId, true))
                     }
                 else -> PrimaryPillButton("校验本地文件", AppIcons.Refresh, onReconcile)
+            }
+            if (repairMediaId != null) {
+                TextButton(
+                    onClick = { onAction(DownloadUiAction.RepairMedia(post.postId, repairMediaId)) },
+                ) { Text("修复此媒体") }
             }
             Spacer(Modifier.height(if (compact) 20.dp else 24.dp))
             HorizontalDivider(color = colors.outlineVariant)

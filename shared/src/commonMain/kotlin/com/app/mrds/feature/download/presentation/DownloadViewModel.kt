@@ -83,6 +83,10 @@ internal class DownloadViewModel(
                 downloadRepository.deleteMediaAsset(action.postId, action.mediaId)
                 sendEffect(DownloadUiEffect.ShowMessage("已删除本地媒体文件"))
             }
+            is DownloadUiAction.RepairMedia -> launchGuarded(onError = ::emitError) {
+                downloadRepository.repairAsset(action.postId, action.mediaId)
+                sendEffect(DownloadUiEffect.ShowMessage("该媒体已修复"))
+            }
             is DownloadUiAction.PauseTask -> launchGuarded(onError = ::emitError) {
                 downloadRepository.pauseTask(action.taskId)
             }

@@ -37,6 +37,8 @@
 
 下列全量命令最终构建成功。五组 XML 报告共 82 项测试，失败、错误和跳过各 0 项。数据库 JVM 4 项，解析器 JVM 5 项和 Android Host 4 项，共享模块 JVM 41 项和 Android Host 28 项。公共元数据、桌面编译和 Android Debug APK 均通过。
 
+> 2026-12-21 复跑注记：上行为 12-14 当时的统计；在 macOS 复跑为 103 项、0 失败（core/database 4、core/parser jvm 5、core/parser androidHost 4、shared jvm 59、shared androidHost 31）。
+
 ```powershell
 .\gradlew.bat :core:database:jvmTest :core:parser:jvmTest :core:parser:testAndroidHostTest :shared:jvmTest :shared:testAndroidHostTest :shared:compileCommonMainKotlinMetadata :desktopApp:compileKotlin :androidApp:assembleDebug --console=plain
 ```

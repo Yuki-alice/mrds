@@ -3,18 +3,14 @@ package com.app.mrds.feature.detail.presentation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -23,11 +19,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.ui.component.rememberArticleZoomState
 import com.app.mrds.core.ui.theme.ReadingSerif
 import com.app.mrds.core.ui.theme.readerBody
 import com.app.mrds.core.model.PostBlock
+import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import okio.Path.Companion.toPath
 
 private fun PostBlock.Text.isHeadingBlock(): Boolean {
@@ -142,25 +139,16 @@ internal fun DetailBlockContent(
                 .padding(vertical = 4.dp),
         )
         is PostBlock.Image -> {
-            val req = remember(imageLoader, block.url, localImagePath) {
-                localImagePath?.toPath() ?: imageLoader.request(block.url, previewSize = 1280)
-            }
-            val aspect = when {
-                isCompact -> if (isHeroImage && !isFocus) 1.49f else 1.65f
-                isFocus -> if (isHeroImage) 2.3f else 2.4f
-                else -> if (isHeroImage) 1.75f else 2.4f
-            }
             Column(modifier.fillMaxWidth()) {
-                AsyncImage(
-                    model = req,
+                val zoomState = rememberArticleZoomState(imageLoader)
+                CoilZoomAsyncImage(
+                    model = localImagePath?.toPath() ?: imageLoader.request(block.url, previewSize = 1280),
                     imageLoader = imageLoader.coil,
                     contentDescription = block.alt.ifBlank { null },
-                    contentScale = ContentScale.Crop,
+                    zoomState = zoomState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(aspect)
                         .clip(RoundedCornerShape(if (isCompact) 0.dp else 4.dp))
-                        .heightIn(min = 120.dp)
                         .clickable { onOpenImage(block.url) },
                 )
                 if (block.alt.isNotBlank()) {

@@ -170,7 +170,13 @@ python tools/verify_android_stage_a.py emulator-5582
 
 ## 实现边界
 
-- 共享代码已包含 Ksoup 网页解析、JSON 解析、图片请求与原生位图解码、节点选择策略、基于 Ktor 的跨端 `SiteDirectory` / `PublicPages` 与 `NetworkMonitor`（`Connectivity 2.5.4`）、HLS 清单解析、版本化归档清单校验（`VideoArchiveManifest`）、`FileKit 0.17.1` 归档导出（`ArchiveExporter`），以及阶段 B 新增的 Room v3 数据库（含 FTS4）、纯领域模型/仓库契约（`ContentRepository` / `LibraryRepository` / `DownloadRepository`）与 `DownloadCoordinator`（含 `post.json` 原子清单、启动对账、单项修复与跨端平台适配模块）。Android 与 Desktop 已具备生产引擎适配并完成受控测试覆盖，iOS 已完成端口与文件/图片/校验适配；正式 UI 界面（阶段 C/D）以及 macOS/Xcode 下的 iOS `AVAssetDownloadURLSession` 视频下载与真机实测将在后续阶段接入。
+- 共享代码已包含 Ksoup 网页解析、JSON 解析、图片请求与原生位图解码、节点选择策略、基于 Ktor 的跨端 `SiteDirectory` / `PublicPages` 与 `NetworkMonitor`（`Connectivity 2.5.4`）、HLS 清单解析、版本化归档清单校验（`VideoArchiveManifest`）、`FileKit 0.17.1` 归档导出（`ArchiveExporter`），以及阶段 B 引入、阶段 C-0 升级至 v4 的 Room 数据库（含 FTS4）、纯领域模型/仓库契约（`ContentRepository` / `LibraryRepository` / `DownloadRepository`）与 `DownloadCoordinator`（含 `post.json` 原子清单、启动对账、单项修复与跨端平台适配模块）。Android 与 Desktop 已具备生产引擎适配并完成受控测试覆盖，iOS 已完成端口与文件/图片/校验适配；共享界面（阶段 C/D 与 2026-12-19/21 重构）已接入；macOS/Xcode 下的 iOS `AVAssetDownloadURLSession` 视频下载与真机实测仍待后续阶段。
 - [域名发现策略](ARCHITECTURE.md#43-内容获取账号与线路)仅保存最近成功域名，延迟和失败记录留在内存；`SiteDirectory` 通过 `NetworkMonitor` 订阅移动端（`connectivity-device`）与桌面（`connectivity-http`）网络变化事件，在断网复网、Wi-Fi/蜂窝切换或 JVM 网卡签名变化时自动重置健康度并复测。真实多轮 Wi-Fi 与蜂窝切换及 iOS 网络事件仍待 macOS/真机复核。
 - 支持普通 MP4（含 `Range`/`If-Range` 续传）、明文或标准 AES-128 identity 的 MPEG-TS 点播。使用清单声明的公开密钥，密钥与远程清单仅在内存中处理。覆盖显式 IV、按分片序号推导 IV、密钥轮换和无效密钥清理。Android 与 Desktop 均已验证分片/字节断点续传、过期签名刷新、空间不足拦截与导出完整性核验；平台后台恢复（含 API 35 `dataSync` 超时后重启恢复与 iOS `BGTaskScheduler`/`URLSession`）仍待实测。
-- 下一轮进入数据层契约与三端首个里程碑界面前，需另行补充脱敏多视频样本复核及 macOS 环境下的 iOS 构建与媒体验证。
+- 下一轮进入数据层契约与三端首个里程碑界面前，需另行补充脱敏多视频样本复核及 macOS 环境下的 iOS 构建与媒体验证。（2026-12-21 已在 macOS 完成 iOS 框架链接与 xcodebuild 模拟器构建，见文末补记；iOS 媒体播放与真机仍未验证）
+
+## 2026-12-21 macOS 构建验证补记
+
+2026-12-21 在 macOS 26.6.2（Apple M2，Xcode 26.6，JDK 21，Gradle 9.9.3）上复跑。`./gradlew :shared:compileCommonMainKotlinMetadata :androidApp:assembleDebug :desktopApp:compileKotlin :desktopApp:createDistributable :shared:linkDebugFrameworkIosSimulatorArm64` 与 `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'generic/platform=iOS Simulator' build` 均成功。五组测试共 103 项（core/database 4、core/parser jvm 5、core/parser androidHost 4、shared jvm 59、shared androidHost 31），0 失败。
+
+本轮修复两处构建阻塞：`:shared:compileCommonMainKotlinMetadata` 缺 `androidx.navigationevent:navigationevent-compose:1.1.1`（在 `gradle/libs.versions.toml` 与 `shared/build.gradle.kts` 的 commonMain 添加）；`shared/src/iosMain/kotlin/com/app/mrds/core/ui/theme/ReadingSerif.ios.kt` 的 `FontFamily("Songti SC")` 改为 `FontFamily.Serif`。

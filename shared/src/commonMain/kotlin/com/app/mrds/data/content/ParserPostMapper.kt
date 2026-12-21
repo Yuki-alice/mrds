@@ -83,11 +83,24 @@ internal fun ParserPostDetail.toDomain(): PostDetail {
 }
 
 internal fun List<ContentBlock>.toDomainBlocks(): List<PostBlock> {
-    var imageIndex = 0
-    var videoIndex = 0
-    val seenVideoIds = HashSet<String>()
+    val seenMediaIds = HashSet<String>()
+    val sourceIdCounts = HashMap<String, Int>()
+    this.forEach { block ->
+        if (block is ContentBlock.Video) {
+            val raw = block.id?.trim()
+            if (raw != null && SAFE_ID_REGEX.matches(raw)) {
+                sourceIdCounts[raw] = (sourceIdCounts[raw] ?: 0) + 1
+            }
+        }
+    }
+    val normalizedMaterials = mapIndexed { blockIndex, block -> ContentIdentity.materialFor(block, blockIndex) }
+    val blockOccurrences = ContentIdentity.occurrences(normalizedMaterials)
+    val mediaOccurrences = ContentIdentity.mediaOccurrences(normalizedMaterials)
+    var mediaCursor = 0
     return mapIndexed { blockIndex, block ->
-        val blockId = "block-$blockIndex"
+        val blockMaterial = normalizedMaterials[blockIndex]
+        val occurrence = blockOccurrences[blockIndex]
+        val blockId = ContentIdentity.blockId(blockMaterial, occurrence)
         when (block) {
             is ContentBlock.Text -> PostBlock.Text(
                 blockId = blockId,
@@ -100,7 +113,7 @@ internal fun List<ContentBlock>.toDomainBlocks(): List<PostBlock> {
                 url = block.url,
             )
             is ContentBlock.Image -> {
-                val mediaId = "img-${imageIndex++}"
+                val mediaId = ContentIdentity.imageMediaId(blockMaterial, mediaOccurrences[mediaCursor++])
                 PostBlock.Image(
                     blockId = blockId,
                     mediaId = mediaId,
@@ -109,10 +122,10 @@ internal fun List<ContentBlock>.toDomainBlocks(): List<PostBlock> {
                 )
             }
             is ContentBlock.Video -> {
-                val rawId = block.id?.trim()?.takeIf { it.isNotEmpty() && SAFE_ID_REGEX.matches(it) }
-                val baseId = rawId ?: "vid-$videoIndex"
-                val mediaId = if (seenVideoIds.add(baseId)) baseId else "${baseId}-$videoIndex"
-                videoIndex++
+                val rawId = block.id?.trim()?.takeIf { ContentIdentity.isSafeSourceVideoId(it) }
+                val occurrenceForMedia = mediaOccurrences[mediaCursor++]
+                val mediaId = rawId?.takeIf { sourceIdCounts[it] == 1 && seenMediaIds.add(it) }
+                    ?: ContentIdentity.videoMediaId(blockMaterial, occurrenceForMedia).also { seenMediaIds.add(it) }
                 PostBlock.Video(
                     blockId = blockId,
                     mediaId = mediaId,

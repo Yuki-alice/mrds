@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -135,7 +136,8 @@ class ContentRepositoryTest {
             assertEquals("作者42", detail.author)
             assertEquals(3, detail.blocks.size)
             val imageBlock = detail.blocks.filterIsInstance<PostBlock.Image>().single()
-            assertEquals("img-0", imageBlock.mediaId)
+            assertTrue(imageBlock.mediaId.startsWith("img-"))
+            assertEquals(imageBlock.blockId, detail.blocks[1].blockId)
             val videoBlock = detail.blocks.filterIsInstance<PostBlock.Video>().single()
             assertEquals("vid8316", videoBlock.mediaId)
             assertEquals(VideoFormat.HLS, videoBlock.sources.single().format)
