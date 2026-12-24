@@ -180,3 +180,75 @@ python tools/verify_android_stage_a.py emulator-5582
 2026-12-21 在 macOS 26.6.2（Apple M2，Xcode 26.6，JDK 21，Gradle 9.9.3）上复跑。`./gradlew :shared:compileCommonMainKotlinMetadata :androidApp:assembleDebug :desktopApp:compileKotlin :desktopApp:createDistributable :shared:linkDebugFrameworkIosSimulatorArm64` 与 `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'generic/platform=iOS Simulator' build` 均成功。五组测试共 103 项（core/database 4、core/parser jvm 5、core/parser androidHost 4、shared jvm 59、shared androidHost 31），0 失败。
 
 本轮修复两处构建阻塞：`:shared:compileCommonMainKotlinMetadata` 缺 `androidx.navigationevent:navigationevent-compose:1.1.1`（在 `gradle/libs.versions.toml` 与 `shared/build.gradle.kts` 的 commonMain 添加）；`shared/src/iosMain/kotlin/com/app/mrds/core/ui/theme/ReadingSerif.ios.kt` 的 `FontFamily("Songti SC")` 改为 `FontFamily.Serif`。
+
+---
+
+## 2026-12-24 · P0 主链路跨进程离线与 iOS 下载/本地播放实测（macOS）
+
+本轮把主链路验证从「依赖公网源站可达」改为**本地可控 HTTP 媒体源 + 生产解析/下载/播放/数据库/文件系统全链路**，并在 Android 与 iOS 模拟器上以**真实杀进程与关闭源端口**的方式分三阶段运行同一套共享场景代码（`src/p0Scenario/kotlin/com/app/mrds/verification/`），不新增应用商店/常规构建中的测试依赖。
+
+### 可控源与隔离宿主
+
+- 夹具（`tools/p0_fixture_media.py`）：PIL 合成普通封面、800×2200 长图与尾图（普通 JPEG，符合 `ArticleImageFormat` 已知头直通）；ffmpeg 生成 14s H.264 Baseline + AAC 的 `video-b.mp4` 和 12s AES-128 加密 VOD HLS（4 个分片、固定 key/IV），HTML 满足 `ListParser`/`DetailParser` 选择器。
+- 服务器（`tools/p0_local_server.py`）：支持 `Range` / `206`、只对 `.mp4`/`.ts` 限速的控制文件与 `/__control` 动态开关、请求 JSONL 记录与优雅停止端口（`ConnectionRefused` 实证源不可达）。
+- Android 隔离包 `-PverifyAndroidP0`：`com.app.mrds.p0check`，仅在验证 APK 的 manifest 开 `usesCleartextTraffic="true"` 并开启 `ArticleDownloadStore.allowLoopbackForVerification`，生产 manifest 不变；使用隔离的 `p0-<runId>.db` Room 文件和 `p0-archives-<runId>` 目录。主机经 `adb reverse tcp:<port> tcp:<port>` 让设备访问 `http://127.0.0.1:<port>`。
+- iOS 隔离包 `MRDS_VERIFY_IOS_P0=1` + `PRODUCT_BUNDLE_IDENTIFIER=com.app.mrds.p0check` + `SWIFT_ACTIVE_COMPILATION_CONDITIONS=MRDS_VERIFY_IOS_P0`：构建独立 bundle id 的 `Mrds.app`（不覆盖 `com.app.mrds.Mrds`），自测界面仅在启动参数带 `--mrds-p0-selftest` 时进入；不带参数时返回原 `AppRoot`。
+
+### 运行命令（macOS）
+
+```bash
+# 0. 启动专用模拟器（Android han1me-16kb / iPhone 17 EF7A2C18-...）
+# 1. Android 三阶段（约 30–45s；脚本自动起本地源、adb reverse、跨阶段 force-stop 与恢复网络）
+./gradlew -PverifyAndroidP0 :androidApp:assembleDebug
+python3 tools/verify_android_p0.py \
+  --apk androidApp/build/outputs/apk/debug/androidApp-debug.apk \
+  --serial emulator-5554
+./gradlew :androidApp:assembleDebug   # 结束后恢复普通 APK 产物
+
+# 2. iOS 三阶段（环境变量与 Swift 编译开关必须成对传，否则 Xcode phase 重编框架会漏掉 P0 源码）
+MRDS_VERIFY_IOS_P0=1 xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+  -configuration Debug -sdk iphonesimulator \
+  -destination 'platform=iOS Simulator,id=EF7A2C18-B96F-429F-9500-208999CA9E04' \
+  -derivedDataPath /tmp/mrds-ios-p0-derived CODE_SIGNING_ALLOWED=NO \
+  PRODUCT_BUNDLE_IDENTIFIER=com.app.mrds.p0check \
+  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MRDS_VERIFY_IOS_P0' build
+python3 tools/verify_ios_p0.py \
+  --app-path /tmp/mrds-ios-p0-derived/Build/Products/Debug-iphonesimulator/Mrds.app \
+  --bundle-id com.app.mrds.p0check \
+  --udid EF7A2C18-B96F-429F-9500-208999CA9E04
+```
+
+### 实测结果
+
+| 阶段 | Android（API 36 `emulator-5554`，ExoPlayer/Media3） | iOS 26.5（iPhone 17 模拟器，AVPlayer `mediamp-avkit` / 新 `IosMediaDownloadEngine`） |
+| --- | --- | --- |
+| online：HTML 列表/详情解析、双视频互斥切换与独立检查点、锚点持久化、整帖下载中途暂停 | 全部通过（连续两轮及最终轮均通过） | 全部通过（多轮复跑均通过） |
+| 前后台切换（Home / 切到系统设置再返回） | `pidSurvived=true`、捕获新 `ON_STOP` 与 `ON_START`、进程未死 | 同一 PID 存活、前后台通知日志记录完整 |
+| 杀进程重开 resume：跨进程恢复持久化 `PAUSED` 任务、SHA 篡改检测与 `repairAsset` 修复 | 全部通过，全部任务 COMPLETE，`tamperDetected=NEEDS_REPAIR` 后恢复 COMPLETE | 全部通过，4 个分片 AES-128 解密与 SHA 校验、篡改检出与修复后 COMPLETE |
+| 离线冷启动：彻底关闭源服务器端口（Android 叠加飞行模式）后杀进程重开 | 外部源 0 请求；3 张本地图、自动 `ScrollToBlock` 锚点（`scrollEffect=true`）、本地 MP4 检查点续播推进、本地 HLS 播放 | 外部源端口 `ConnectionRefused`；本地图 3 张、自动锚点恢复、本地 MP4 续播推进、本地 HLS 播放 |
+| 下载中心本地搜索与离线查看器入口 | FTS 搜索命中该帖，离线查看器解析出 2 段本地视频及本地播放 URI | 同左（HLS 播放 URI 为本机回环 HTTP 地址） |
+
+结果产物保存在本机 `shared/build/p0-verification/<platform>-<时间>/`（`metrics.json`、三阶段报告、`requests.jsonl`、各阶段截图）；关键离线通过证据图随文档归档在 `docs/verification/`：
+
+- Android 离线通过截图：[p0-android-offline.png](verification/p0-android-offline.png)（同一未改代码二进制连续两轮 runId `p01c56faaff5`、`p0b87a46854f` 全绿，图为前一轮）
+- iOS 离线通过截图：[p0-ios-offline.png](verification/p0-ios-offline.png)（runId `p02958e947e1`）
+
+### 本轮实机运行抓出并已修复的产品缺陷
+
+1. **播放会话回调串台与位置重置竞态（`VideoPlaybackConnection`）**：`rememberUpdatedState` 会在切换 `uri` 或关闭 session 时把旧 effect `finally` 的回调换成新 mediaId 的 lambda（或空 lambda）；同时新视频 `playUri` 重置共享播放器进度后，旧 effect 在 `finally` 再读 `player.currentPositionMillis` 会把新视频的起始位置写进旧视频检查点。修复为回调按 effect 生命周期绑定、在 `onEach` 持续跟踪本媒体最近位置，`finally` 用跟踪值；保留原 5s 桶 Room 写入节流。补了 `VideoPlaybackConnectionTest` 两个 JVM Compose 测试。
+2. **Android Media3 暂停后跨进程无法恢复（`AndroidMediaDownloadEngine`）**：暂停设置的非零 `stopReason` 持久化在 Media3 自身 DB 中，跨进程重开后仅 `sendAddDownload` 不会清除，`STATE_STOPPED(reason=1)` 使续传直接失败；同时异步 intent 处理窗口和 `currentDownloads` 内存完成早于 `downloadIndex` SQLite 落盘提交会导致过早导出报 `Download not completed: 0`。修复为重新入队后显式 `store.resume`（清除 stopReason）、对失败实体先移除保留缓存再重入队、`STATE_STOPPED` 宽限窗口以及导出前等待 `downloadIndex` 持久化 COMPLETE。
+3. **iOS 离线视频下载完全未实现（`IosMediaDownloadEngine`）**：原实现对 HLS/MP4 抛 `UnsupportedOperationException`。本轮实现 Ktor 下载（`expectSuccess` + 超时不截断大文件）、MP4 64KB 流式落盘到 `.staging/video.mp4.part` 与 `Range`（校验 206 和 `Content-Range` 起始偏移）断点续传、HLS Master→VOD 展开、AES-128 解密与 `0x47` MPEG-TS 校验、按 `progress.json` 的 size+SHA-256 跳过已完成分片、生成无外链 `index.m3u8` 和 `VideoArchiveManifest`、取消清理暂存、HTTPS/HTTP 错误码透传到失败原因。清理了 `IosArchiveFileSystem` 的 `BetaInteropApi` 警告并在 Koin 关闭时释放引擎自持的 HttpClient。
+4. **iOS AVPlayer 无法直接打开本地 `file://` m3u8**：离线打开本地 `index.m3u8` 时 AVFoundation 走 `FigStreamPlayer`/`HLSPersistentStore` 报 `err=-16913`，item 一直卡在 `Opening`（固定 `file://` 的 `.ts` 原始流也报 `-11828 Cannot Open`）。新增 `LocalPlaybackUriResolver` 注入端口与 iOS 实现：在设备本机回环 `127.0.0.1` 上启动内置轻量 HTTP 服务，仅向已注册的本地归档目录提供 `.m3u8` 与 `.ts`（带 `Range` 支持，无目录穿越），让 AVPlayer 走其原生网络 HLS 路径离线播放；详情页与下载中心离线查看器（`DownloadedMediaViewer`）均已接入该解析器。MP4 与图片继续使用 `file://`。
+
+### 回归与常规构建门禁
+
+- `:shared:jvmTest`：167/167 通过（含新增 12 个 HLS 辅助/解密单测、2 个播放连接竞态测试和离线查看器本地 URI 解析单测）。
+- `:shared:testAndroidHostTest`（31）、`:core:parser:jvmTest`（7）、`:core:database:jvmTest`（4）：全部通过。
+- 常规构建（不带 P0 参数）：common metadata、普通 `androidApp:assembleDebug`、`:desktopApp:compileKotlin`、`:shared:compileKotlinIosSimulatorArm64`、常规 `xcodebuild`（`com.app.mrds.Mrds`）全部通过；普通 Android APK 和 iOS App 重新安装启动均存活、无 FATAL。
+
+### 仍未验证项
+
+- **物理 Android 手机与 iPhone 真机**：未在本轮测试；后台 FGS/后台音频限制、通知权限与真机扬声器音质仍需真机。
+- **公网内容源直连主链路**：Android 模拟器直连公网内容源仍失败（此前截图已记录为「加载失败/重试」页），因此本轮用本地可控源隔离验证了端内主链路；公网 CDN 与线路轮换在新 UI 上的真机/模拟器直连仍待有外网线路环境复验。
+- **播放中跨窗口拖动/旋转实时切换**：本次覆盖进程杀死后重开和前后台切换；Compact↔Expanded 连续拖动调宽时的播放连续性未在脚本里用 `wm size` 逐帧断言。
+- **iOS 回环服务边界**：服务随 App 进程常驻绑定 `127.0.0.1` 随机端口，仅暴露已播放本地归档目录内的 `.m3u8`/`.ts`；源 HLS 若含带独立音轨的 `#EXT-X-MEDIA` Master 或非 TS 分片，仍受既有 `HlsPlaylist` 解析器白名单限制。

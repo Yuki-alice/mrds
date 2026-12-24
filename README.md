@@ -59,7 +59,7 @@ Mrds 是一款面向 Android 和桌面的图文视频阅读器，使用 Kotlin M
 
 ## 构建与运行
 
-当前主要在 Windows 桌面端和 Android 上开发。仓库也包含 iOS 工程，本轮界面重构尚未在 iOS 或 Android 真机上验证。
+当前主要在 Windows 桌面端和 Android 上开发，也包含 iOS 工程。截至 2026-12-24，Android（API 36）模拟器与 iPhone 17（iOS 26.5）模拟器已完成安装启动及受控源「在线双视频 → 暂停下载 → 杀进程续传/修复 → 断网冷启动离线播放」主链路验证；公网线路直连回归与 Android/iPhone 物理真机验证仍未完成。详见 [核心验证记录](docs/CORE_VALIDATION.md)。
 
 ### 准备环境
 
