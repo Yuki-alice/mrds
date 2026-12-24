@@ -1,5 +1,6 @@
 package com.app.mrds.feature.download.presentation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,12 +24,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +56,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +75,7 @@ import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.formatBytes
+import com.app.mrds.core.ui.theme.AppShapeTokens
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import org.koin.compose.koinInject
@@ -147,14 +153,8 @@ internal fun DownloadScreen(
     var showStorage by remember { mutableStateOf(false) }
     var showSettingsHint by remember { mutableStateOf(false) }
 
-    val visibleArchives = remember(state.archives, state.mediaFilter, state.sort) {
-        state.archives.filter { state.mediaFilter.matches(it) }.let { list ->
-            when (state.sort) {
-                DownloadSort.RECENT -> list.sortedByDescending { it.archivedAt }
-                DownloadSort.SIZE -> list.sortedByDescending { it.totalBytes }
-                DownloadSort.TITLE -> list.sortedBy { it.title }
-            }
-        }
+    val visibleArchives = remember(state.archives, state.mediaFilter, state.sort, state.localQuery) {
+        filterDownloadedArchives(state.archives, state.mediaFilter, state.sort, state.localQuery)
     }
     val visibleTasks = remember(state.activeTasks, state.localQuery) {
         val q = state.localQuery.trim()
@@ -468,7 +468,7 @@ private fun DownloadTopBar(compact: Boolean, onSearch: () -> Unit, onSettings: (
 }
 
 @Composable
-private fun DownloadTabsRow(
+internal fun DownloadTabsRow(
     activeTab: DownloadTopTab,
     downloadedCount: Int,
     activeCount: Int,
@@ -478,13 +478,17 @@ private fun DownloadTabsRow(
     val colors = MaterialTheme.colorScheme
     Column {
         Row(
-            Modifier.fillMaxWidth().height(50.dp).padding(horizontal = if (compact) 24.dp else 30.dp),
+            Modifier.fillMaxWidth().selectableGroup().height(50.dp).padding(horizontal = if (compact) 24.dp else 30.dp),
         ) {
             DownloadTopTab.entries.forEach { tab ->
                 val active = tab == activeTab
                 val count = if (tab == DownloadTopTab.DOWNLOADED) downloadedCount else activeCount
                 Box(
-                    Modifier.weight(1f).fillMaxSize().clickable { onSelect(tab) },
+                    Modifier.weight(1f).fillMaxSize().selectable(
+                        selected = active,
+                        onClick = { onSelect(tab) },
+                        role = Role.Tab,
+                    ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
@@ -591,27 +595,15 @@ private fun DownloadedFilterBar(
 }
 
 @Composable
-private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        Modifier.height(34.dp).clip(shape)
-            .background(if (selected) colors.primaryContainer else Color.Transparent)
-            .then(if (selected) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (selected) AppIcon(AppIcons.Check, null, Modifier.size(18.dp), tint = colors.onPrimaryContainer)
-            Text(
-                label,
-                color = if (selected) colors.onPrimaryContainer else colors.onSurface,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        shape = AppShapeTokens.pill,
+        border = if (selected) null else BorderStroke(1.dp, colors.outline),
+    )
 }
 
 @Composable
@@ -702,4 +694,30 @@ private fun DownloadUsageBar(usedBytes: Long, availableBytes: Long?, compact: Bo
             AppIcon(AppIcons.ChevronRight, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
         }
     }
+}
+
+internal fun filterDownloadedArchives(
+    archives: List<OfflineArchive>,
+    filter: DownloadedMediaFilter,
+    sort: DownloadSort,
+    query: String,
+): List<OfflineArchive> {
+    val q = query.trim()
+    return archives
+        .asSequence()
+        .filter { filter.matches(it) }
+        .filter { archive ->
+            q.isEmpty() ||
+                archive.title.contains(q, ignoreCase = true) ||
+                archive.author.orEmpty().contains(q, ignoreCase = true) ||
+                archive.tags.any { it.contains(q, ignoreCase = true) }
+        }
+        .toList()
+        .let { list ->
+            when (sort) {
+                DownloadSort.RECENT -> list.sortedByDescending { it.archivedAt }
+                DownloadSort.SIZE -> list.sortedByDescending { it.totalBytes }
+                DownloadSort.TITLE -> list.sortedBy { it.title }
+            }
+        }
 }
