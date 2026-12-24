@@ -6,6 +6,10 @@ import com.fleeksoft.ksoup.nodes.Element
 object PageParsers {
     data class Line(val origin: String, val backup: Boolean)
 
+    private val originRegex = Regex("""https://[a-z0-9.-]+\.[a-z]{2,}""")
+    private val plainLineLabel = Regex("""^(线路|备用线路)\s*[A-Za-z0-9一二三四五六七八九十]+\s*[:：]\s*(.+)$""")
+    private val publishedLabel = Regex("""^每日大赛(?:最新网址|备用网址|永久地址)\s*[:：]\s*(?:（[^）]*）\s*)?(?:https://)?([A-Za-z0-9.-]+\.[A-Za-z]{2,})/?$""")
+
     /** A loading page has exactly one self-targeted link. Never evaluate its inline script. */
     fun loadingTarget(html: String, pageUrl: String): String? {
         val doc = cleanDocument(html, pageUrl)
@@ -16,14 +20,26 @@ object PageParsers {
 
     fun directoryLines(html: String, pageUrl: String): List<Line> {
         val doc = cleanDocument(html, pageUrl)
-        return doc.select("a[data-line][data-group][data-base][href]").mapNotNull { a ->
+        val structured = doc.select("a[data-line][data-group][data-base][href]").mapNotNull { a ->
             val group = a.attr("data-group")
             val origin = a.attr("data-base").trimEnd('/')
             if (group !in setOf("primary", "backup") || origin != a.attr("href").trimEnd('/') ||
-                !Regex("""https://[a-z0-9.-]+\.[a-z]{2,}""").matches(origin)
+                !originRegex.matches(origin)
             ) return@mapNotNull null
             Line(origin, group == "backup")
-        }.distinctBy { it.origin }.sortedBy { it.backup }
+        }
+        // Navigation portals also publish plain links like <a href="https://x.domain/">线路一：x.domain</a>.
+        // Require the label's host to match the href origin so spoofed labels or ad links never qualify.
+        val labelled = doc.select("a[href]").mapNotNull { a ->
+            val match = plainLineLabel.matchEntire(clean(a.text())) ?: return@mapNotNull null
+            val labelHost = match.groupValues[2].trim().removePrefix("https://").trimEnd('/').lowercase()
+            val origin = a.attr("href").trim().trimEnd('/')
+            if (!originRegex.matches(origin) || labelHost != origin.removePrefix("https://").lowercase()) {
+                return@mapNotNull null
+            }
+            Line(origin, match.groupValues[1] == "备用线路")
+        }
+        return (structured + labelled).distinctBy { it.origin }.sortedBy { it.backup }
     }
 
     private fun clean(s: String?): String = (s ?: "").replace(Regex("\\s+"), " ").trim()
@@ -31,9 +47,8 @@ object PageParsers {
     /** Candidate addresses only. The network layer must separately trust each origin. */
     fun publishedOrigins(html: String, pageUrl: String): List<String> {
         val doc = cleanDocument(html, pageUrl)
-        val label = Regex("""^每日大赛(?:最新网址|备用网址|永久地址)\s*[:：]\s*(?:（[^）]*）\s*)?(?:https://)?([A-Za-z0-9.-]+\.[A-Za-z]{2,})/?$""")
-        return doc.select(".post-content > p").mapNotNull { paragraph ->
-            val host = label.matchEntire(clean(paragraph.text()))?.groupValues?.get(1)
+        return doc.select(".post-content p").mapNotNull { paragraph ->
+            val host = publishedLabel.matchEntire(clean(paragraph.text()))?.groupValues?.get(1)
             host?.lowercase()?.let { "https://$it" }
         }.distinct()
     }
@@ -113,7 +128,8 @@ object PageParsers {
 
         val images = ArrayList<String>()
         for (img in c.select("img")) {
-            val src = img.attr("data-src").ifBlank { img.attr("src") }
+            val src = listOf(img.attr("x-image-loader-url"), img.attr("z-image-loader-url"), img.attr("data-src"), img.attr("src"))
+                .firstOrNull { it.isNotBlank() }.orEmpty()
             UrlRules.absolute(src, url)?.let { images.add(it) }
         }
 

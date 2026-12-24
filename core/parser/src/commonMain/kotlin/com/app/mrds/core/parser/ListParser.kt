@@ -60,10 +60,20 @@ object ListParser {
                 }
             }
 
-            // 封面：卡片内联脚本 loadBannerDirect('URL')
+            // 封面：优先卡片内联脚本 loadBannerDirect('URL')，其次背景懒加载属性、meta[itemprop=image]、卡片 img
             val scriptText = el.select("script").joinToString(" ") { it.data() }
             val banner = Regex("""loadBannerDirect\(\s*['"]([^'"]+)['"]""").find(scriptText)
-            val cover = banner?.groupValues?.get(1) ?: el.selectFirst(".post-card img")?.attr("src")
+            val bg = el.selectFirst(".blog-background[x-bg-loader-url], .blog-background[z-bg-loader-url]")
+                ?: el.selectFirst("[x-bg-loader-url], [z-bg-loader-url]")
+            val cardImg = el.selectFirst(".post-card img")
+            val coverCandidates = listOf(
+                banner?.groupValues?.get(1),
+                bg?.let { it.attr("x-bg-loader-url").ifBlank { it.attr("z-bg-loader-url") } },
+                el.selectFirst("meta[itemprop=image]")?.attr("content"),
+                el.selectFirst("meta[itemprop=thumbnailUrl]")?.attr("content"),
+                cardImg?.let { it.attr("x-image-loader-url").ifBlank { it.attr("z-image-loader-url") }.ifBlank { it.attr("src") } },
+            )
+            val cover = coverCandidates.firstNotNullOfOrNull { UrlRules.absolute(it, pageUrl) }
 
             val hot = Regex("HOT|热搜", RegexOption.IGNORE_CASE)
                 .containsMatchIn(clean(el.selectFirst(".post-card-title .wraps")?.text()))
@@ -76,7 +86,7 @@ object ListParser {
                     author = author,
                     publishedAt = date,
                     categories = categories,
-                    cover = UrlRules.absolute(cover, pageUrl),
+                    cover = cover,
                     hot = hot,
                 )
             )
