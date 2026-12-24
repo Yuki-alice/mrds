@@ -23,3 +23,5 @@ node_modules/
 .claude/
 .skills-parked/
 未命名文件夹/
+__pycache__/
+*.pyc

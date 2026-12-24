@@ -51,6 +51,10 @@ android {
         sourceSets.getByName("debug").manifest.srcFile("src/androidStageACheck/AndroidManifest.xml")
         buildTypes.getByName("debug").applicationIdSuffix = ".stageacheck"
     }
+    if (providers.gradleProperty("verifyAndroidP0").isPresent) {
+        sourceSets.getByName("debug").manifest.srcFile("src/androidP0Check/AndroidManifest.xml")
+        buildTypes.getByName("debug").applicationIdSuffix = ".p0check"
+    }
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -15,8 +15,11 @@ val verifyArticle = providers.gradleProperty("verifyArticle").isPresent
 val verifyAndroidPlayback = providers.gradleProperty("verifyAndroidPlayback").isPresent
 val verifyAndroidDownload = providers.gradleProperty("verifyAndroidDownload").isPresent
 val verifyAndroidStageA = providers.gradleProperty("verifyAndroidStageA").isPresent
+val verifyAndroidP0 = providers.gradleProperty("verifyAndroidP0").isPresent
+val verifyIosP0 = providers.gradleProperty("verifyIosP0").isPresent ||
+    providers.environmentVariable("MRDS_VERIFY_IOS_P0").isPresent
 val verifyPlayback = providers.gradleProperty("verifyPlayback").isPresent
-require(listOf(verifyAndroidPlayback, verifyAndroidDownload, verifyAndroidStageA).count { it } <= 1) {
+require(listOf(verifyAndroidPlayback, verifyAndroidDownload, verifyAndroidStageA, verifyAndroidP0).count { it } <= 1) {
     "Enable only one Android verification mode at a time"
 }
 tasks.withType<Test>().configureEach {
@@ -114,8 +117,18 @@ kotlin {
         if (verifyAndroidStageA) {
             androidMain.get().kotlin.srcDir("src/androidStageACheck/kotlin")
         }
+        if (verifyAndroidP0) {
+            androidMain.get().kotlin.srcDir("src/androidP0Check/kotlin")
+            androidMain.get().kotlin.srcDir("src/p0Scenario/kotlin")
+        }
+        if (verifyIosP0) {
+            iosMain.get().kotlin.srcDir("src/iosP0Check/kotlin")
+            iosMain.get().kotlin.srcDir("src/p0Scenario/kotlin")
+            iosMain.get().kotlin.exclude("**/MainViewController.kt")
+        }
+        jvmTest.get().kotlin.srcDir("src/p0Scenario/kotlin")
         androidMain.dependencies {
-            if (verifyAndroidPlayback || verifyAndroidDownload || verifyAndroidStageA) {
+            if (verifyAndroidPlayback || verifyAndroidDownload || verifyAndroidStageA || verifyAndroidP0) {
                 implementation(libs.androidx.activity.compose)
             }
             implementation(libs.ktor.client.okhttp)
