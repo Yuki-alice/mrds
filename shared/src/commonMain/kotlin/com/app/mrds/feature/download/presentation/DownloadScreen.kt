@@ -3,7 +3,6 @@ package com.app.mrds.feature.download.presentation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,9 +35,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -344,11 +346,13 @@ private fun DownloadListContent(
     onRequestRemoveTask: (String) -> Unit,
 ) {
     val downloaded = state.activeTab == DownloadTopTab.DOWNLOADED
+    val queueSummary = summarizeDownloadTasks(state.activeTasks)
     Column(Modifier.fillMaxSize()) {
         DownloadTopBar(compact, onSearchToggle, onSettingsClick)
         DownloadTabsRow(
             activeTab = state.activeTab,
             downloadedCount = state.downloadedCount,
+            // Count matches the total rows in the queue list; status breakdown is shown right below.
             activeCount = state.activeTasks.size,
             compact = compact,
             onSelect = { onAction(DownloadUiAction.SelectTab(it)) },
@@ -371,7 +375,15 @@ private fun DownloadListContent(
                 onReconcile = { onAction(DownloadUiAction.ReconcileAll) },
             )
         } else if (visibleTasks.isNotEmpty() || state.activeTasks.isNotEmpty()) {
-            QueueToolbar(tasks = state.activeTasks, compact = compact, onAction = onAction)
+            QueueSummaryBanner(
+                summary = queueSummary,
+                onRetryFailed = {
+                    state.activeTasks
+                        .filter { it.state == DownloadState.FAILED }
+                        .forEach { onAction(DownloadUiAction.RetryTask(it.taskId)) }
+                },
+            )
+            QueueToolbar(summary = queueSummary, compact = compact, onAction = onAction)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (downloaded) {
@@ -560,7 +572,7 @@ private fun DownloadSearchBox(value: String, compact: Boolean, onValueChange: (S
             },
         )
         if (value.isNotEmpty()) {
-            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(40.dp)) {
                 AppIcon(AppIcons.Close, contentDescription = "清除搜索", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
@@ -578,7 +590,7 @@ private fun DownloadedFilterBar(
     onReconcile: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(if (compact) 67.dp else 76.dp)
+        Modifier.fillMaxWidth().heightIn(min = if (compact) 56.dp else 64.dp)
             .padding(horizontal = if (compact) 20.dp else 30.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -590,7 +602,18 @@ private fun DownloadedFilterBar(
                 FilterPill(entry.label, entry == filter) { onFilter(entry) }
             }
         }
-        SortMenu(sort, isReconciling, onSort, onReconcile)
+        IconButton(
+            onClick = onReconcile,
+            enabled = !isReconciling,
+            modifier = Modifier.size(44.dp),
+        ) {
+            if (isReconciling) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                AppIcon(AppIcons.CheckCircle, contentDescription = "校验完整性", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SortMenu(sort, onSort)
     }
 }
 
@@ -607,21 +630,12 @@ internal fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SortMenu(
-    sort: DownloadSort,
-    isReconciling: Boolean,
-    onSort: (DownloadSort) -> Unit,
-    onReconcile: () -> Unit,
-) {
+private fun SortMenu(sort: DownloadSort, onSort: (DownloadSort) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            if (isReconciling) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                AppIcon(AppIcons.SwapVert, contentDescription = "排序", tint = colors.onSurface)
-            }
+            AppIcon(AppIcons.SwapVert, contentDescription = "排序", tint = colors.onSurface)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DownloadSort.entries.forEach { option ->
@@ -631,67 +645,118 @@ private fun SortMenu(
                     onClick = { open = false; onSort(option) },
                 )
             }
-            HorizontalDivider(color = colors.outlineVariant)
-            DropdownMenuItem(
-                text = { Text(if (isReconciling) "正在校验完整性…" else "校验完整性") },
-                onClick = { open = false; onReconcile() },
-            )
         }
     }
 }
 
 @Composable
-private fun QueueToolbar(tasks: List<DownloadTask>, compact: Boolean, onAction: (DownloadUiAction) -> Unit) {
+private fun QueueSummaryBanner(summary: QueueSummary, onRetryFailed: () -> Unit) {
+    if (summary.failed == 0 && summary.paused == 0) return
     val colors = MaterialTheme.colorScheme
-    val active = tasks.count { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED }
+    val isError = summary.failed > 0
+    val label = buildList {
+        if (summary.failed > 0) add("${summary.failed} 个任务失败")
+        if (summary.paused > 0) add("${summary.paused} 个已暂停")
+    }.joinToString(" · ")
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Surface(
+            shape = AppShapeTokens.card,
+            color = if (isError) colors.errorContainer else colors.surfaceContainerLow,
+            contentColor = if (isError) colors.onErrorContainer else colors.onSurface,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, Modifier.weight(1f), fontSize = 13.sp)
+                if (isError) {
+                    TextButton(
+                        onClick = onRetryFailed,
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) {
+                        Text("全部重试", fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueToolbar(summary: QueueSummary, compact: Boolean, onAction: (DownloadUiAction) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().height(if (compact) 67.dp else 76.dp)
+        Modifier.fillMaxWidth().heightIn(min = if (compact) 56.dp else 60.dp)
             .padding(horizontal = if (compact) 20.dp else 30.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "$active 个任务正在下载",
+            buildString {
+                append("${summary.activeTransfers} 个传输中")
+                if (summary.cancelled > 0) append(" · ${summary.cancelled} 个已取消")
+            },
             Modifier.weight(1f),
             color = colors.onSurface,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            if (active > 0) "全部暂停" else "全部继续",
-            color = colors.primary,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onAction(if (active > 0) DownloadUiAction.PauseAll else DownloadUiAction.ResumeAll) }
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+            fontWeight = FontWeight.Medium,
         )
+        TextButton(
+            onClick = {
+                onAction(if (summary.activeTransfers > 0) DownloadUiAction.PauseAll else DownloadUiAction.ResumeAll)
+            },
+            modifier = Modifier.heightIn(min = 44.dp),
+        ) {
+            Text(if (summary.activeTransfers > 0) "全部暂停" else "全部继续", fontSize = 14.sp)
+        }
     }
 }
 
 @Composable
 private fun DownloadUsageBar(usedBytes: Long, availableBytes: Long?, compact: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column {
-        HorizontalDivider(color = colors.outlineVariant)
-        Row(
-            Modifier.fillMaxWidth().height(if (compact) 52.dp else 64.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = if (compact) 20.dp else 30.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val used = usedBytes.coerceAtLeast(0L)
+    val available = availableBytes?.coerceAtLeast(0L)
+    val fraction = if (available != null && used + available > 0L) {
+        (used.toDouble() / (used + available).toDouble()).toFloat().coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 8.dp)) {
+        Surface(
+            onClick = onClick,
+            shape = AppShapeTokens.card,
+            color = colors.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            AppIcon(AppIcons.Folder, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                buildString {
-                    append("已用 ${formatBytes(usedBytes)}")
-                    if (availableBytes != null) append("　·　可用 ${formatBytes(availableBytes)}")
-                },
-                color = colors.onSurfaceVariant,
-                fontSize = if (compact) 13.sp else 14.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            AppIcon(AppIcons.ChevronRight, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(AppIcons.Folder, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        buildString {
+                            append("已用 ${formatBytes(used)}")
+                            if (available != null) append(" · 可用 ${formatBytes(available)}")
+                            fraction?.let { append(" · ${((it * 100f) + 0.5f).toInt()}%") }
+                        },
+                        Modifier.weight(1f),
+                        color = colors.onSurfaceVariant,
+                        fontSize = if (compact) 12.sp else 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    AppIcon(AppIcons.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+                if (fraction != null) {
+                    val currentFraction = fraction
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { currentFraction },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(AppShapeTokens.pill),
+                    )
+                }
+            }
         }
     }
 }

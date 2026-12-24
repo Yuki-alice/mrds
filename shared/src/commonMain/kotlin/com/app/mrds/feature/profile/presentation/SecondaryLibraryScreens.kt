@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -29,8 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -125,11 +122,7 @@ private fun SecondaryLibraryHost(
     var confirmClear by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    val filtered = if (query.isBlank()) items else items.filter { post ->
-        post.title.contains(query, ignoreCase = true) ||
-            post.author.orEmpty().contains(query, ignoreCase = true) ||
-            post.categories.any { it.contains(query, ignoreCase = true) }
-    }
+    val filtered = items.filter { post -> libraryFilterMatches(post, query) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -164,24 +157,23 @@ private fun SecondaryLibraryHost(
                 }
             }
             if (searching) {
-                Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        decorationBox = { inner ->
-                            if (query.isEmpty()) {
-                                Text("搜索$title", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            inner()
-                        },
-                    )
-                }
+                LibrarySearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = "搜索$title",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
             }
-            if (filtered.isEmpty()) {
+            if (items.isNotEmpty() && filtered.isEmpty()) {
+                EmptyState(
+                    title = "没有找到匹配内容",
+                    subtitle = "换个关键词或清除当前筛选",
+                    icon = AppIcons.Search,
+                    actionLabel = "清除搜索",
+                    onAction = { query = "" },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (filtered.isEmpty()) {
                 EmptyState(
                     title = emptyTitle,
                     subtitle = emptySubtitle,
@@ -213,7 +205,6 @@ private fun SecondaryLibraryHost(
                                         imageLoader = imageLoader,
                                         timeMillis = timeOf(post),
                                         wide = false,
-                                        showBookmark = false,
                                         onClick = { onOpenPost(post.postId, post.title, post.coverUrl) },
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -221,14 +212,13 @@ private fun SecondaryLibraryHost(
                             }
                         } else {
                             items(filtered, key = { it.postId }) { post ->
-                                LibraryPostRow(
-                                    post = post,
-                                    imageLoader = imageLoader,
-                                    timeMillis = timeOf(post),
-                                    wide = false,
-                                    showBookmark = false,
-                                    onClick = { onOpenPost(post.postId, post.title, post.coverUrl) },
-                                )
+                            LibraryPostRow(
+                                post = post,
+                                imageLoader = imageLoader,
+                                timeMillis = timeOf(post),
+                                wide = false,
+                                onClick = { onOpenPost(post.postId, post.title, post.coverUrl) },
+                            )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }

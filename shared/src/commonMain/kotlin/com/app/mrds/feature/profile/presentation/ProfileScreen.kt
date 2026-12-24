@@ -2,6 +2,7 @@ package com.app.mrds.feature.profile.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,14 +21,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,9 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +53,7 @@ import com.app.mrds.core.model.AppPreferences
 import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.mvi.CollectEffect
-import com.app.mrds.core.ui.adaptive.WindowLayout
+import com.app.mrds.core.time.localZoneOffsetMillis
 import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.icon.AppIcon
@@ -85,6 +87,12 @@ internal fun ProfileRoute(
     val preferences by remember(preferencesRepository) { preferencesRepository.getPreferencesStream() }
         .collectAsStateWithLifecycle(initialValue = AppPreferences())
     val scope = rememberCoroutineScope()
+    val systemDark = isSystemInDarkTheme()
+    val effectiveDark = when (preferences.themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemDark
+    }
 
     CollectEffect(viewModel.effect) { effect ->
         when (effect) {
@@ -100,14 +108,14 @@ internal fun ProfileRoute(
     ProfileScreen(
         state = state,
         downloadCount = archives.size,
-        isDarkTheme = preferences.themeMode == ThemeMode.DARK,
+        isDarkTheme = effectiveDark,
         imageLoader = imageLoader,
         onAction = viewModel::onAction,
         onToggleTheme = {
             scope.launch {
                 preferencesRepository.updatePreferences { prefs ->
                     prefs.copy(
-                        themeMode = if (prefs.themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK,
+                        themeMode = if (effectiveDark) ThemeMode.LIGHT else ThemeMode.DARK,
                     )
                 }
             }
@@ -223,18 +231,21 @@ private fun ProfileDirectory(
                     title = ProfileShelf.FAVORITES.label,
                     count = state.favorites.size,
                     selected = state.selectedShelf == ProfileShelf.FAVORITES,
+                    trailingChevron = false,
                 ) { onAction(ProfileUiAction.SelectShelf(ProfileShelf.FAVORITES)) }
                 ProfileDirectoryRow(
                     icon = AppIcons.Schedule,
                     title = ProfileShelf.WATCH_LATER.label,
                     count = state.watchLater.size,
                     selected = state.selectedShelf == ProfileShelf.WATCH_LATER,
+                    trailingChevron = false,
                 ) { onAction(ProfileUiAction.SelectShelf(ProfileShelf.WATCH_LATER)) }
                 ProfileDirectoryRow(
                     icon = AppIcons.History,
                     title = ProfileShelf.HISTORY.label,
                     count = state.history.size,
                     selected = state.selectedShelf == ProfileShelf.HISTORY,
+                    trailingChevron = false,
                 ) { onAction(ProfileUiAction.SelectShelf(ProfileShelf.HISTORY)) }
                 DirectoryDivider()
                 Spacer(Modifier.height(8.dp))
@@ -265,6 +276,7 @@ private fun ProfileDirectory(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 OwnerBlock()
+                ContinueReadingSection(state, imageLoader, onAction)
                 DirectoryDivider()
                 ProfileDirectoryRow(
                     icon = AppIcons.Bookmark,
@@ -292,7 +304,6 @@ private fun ProfileDirectory(
                     icon = AppIcons.Settings,
                     title = "设置",
                 ) { onAction(ProfileUiAction.OpenSettings) }
-                ContinueReadingSection(state, imageLoader, onAction)
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -348,6 +359,7 @@ private fun ProfileDirectoryRow(
     title: String,
     count: Int? = null,
     selected: Boolean = false,
+    trailingChevron: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -361,7 +373,13 @@ private fun ProfileDirectoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(19.dp),
     ) {
-        AppIcon(icon, contentDescription = null, filled = selected, modifier = Modifier.size(24.dp), tint = colors.primary)
+        AppIcon(
+            icon,
+            contentDescription = null,
+            filled = selected,
+            modifier = Modifier.size(24.dp),
+            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+        )
         Text(
             title,
             Modifier.weight(1f),
@@ -376,7 +394,9 @@ private fun ProfileDirectoryRow(
                 color = if (selected) colors.primary else colors.onSurfaceVariant,
             )
         }
-        AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        if (trailingChevron) {
+            AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        }
     }
 }
 
@@ -395,7 +415,11 @@ private fun ContinueReadingSection(
     ) {
         Text("继续阅读", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
         Row(
-            modifier = Modifier.clickable { onAction(ProfileUiAction.OpenHistory) }.padding(4.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onAction(ProfileUiAction.OpenHistory) }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("全部", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.primary)
@@ -416,7 +440,6 @@ private fun ContinueReadingSection(
                 imageLoader = imageLoader,
                 timeMillis = post.lastOpenedAt?.toEpochMilliseconds(),
                 wide = false,
-                showBookmark = false,
                 onClick = { onAction(ProfileUiAction.OpenPost(post)) },
             )
             if (index < state.history.take(3).lastIndex) {
@@ -445,11 +468,7 @@ private fun ProfileShelfPane(
     }
     var searching by rememberSaveable(shelf) { mutableStateOf(false) }
     var query by rememberSaveable(shelf) { mutableStateOf("") }
-    val filtered = if (query.isBlank()) items else items.filter { post ->
-        post.title.contains(query, ignoreCase = true) ||
-            post.author.orEmpty().contains(query, ignoreCase = true) ||
-            post.categories.any { it.contains(query, ignoreCase = true) }
-    }
+    val filtered = items.filter { post -> libraryFilterMatches(post, query) }
 
     Column(modifier) {
         Row(
@@ -473,24 +492,23 @@ private fun ProfileShelfPane(
         }
         HorizontalDivider(Modifier.padding(horizontal = 44.dp), color = MaterialTheme.colorScheme.outlineVariant)
         if (searching) {
-            Box(Modifier.padding(horizontal = 44.dp, vertical = 10.dp)) {
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    decorationBox = { inner ->
-                        if (query.isEmpty()) {
-                            Text("搜索${shelf.label}", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        inner()
-                    },
-                )
-            }
+            LibrarySearchField(
+                value = query,
+                onValueChange = { query = it },
+                label = "搜索${shelf.label}",
+                modifier = Modifier.padding(horizontal = 44.dp, vertical = 8.dp),
+            )
         }
-        if (filtered.isEmpty()) {
+        if (items.isNotEmpty() && filtered.isEmpty()) {
+            EmptyState(
+                title = "没有找到匹配内容",
+                subtitle = "换个关键词或清除当前筛选",
+                icon = AppIcons.Search,
+                actionLabel = "清除搜索",
+                onAction = { query = "" },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (filtered.isEmpty()) {
             EmptyState(
                 title = when (shelf) {
                     ProfileShelf.FAVORITES -> "还没有收藏的帖子"
@@ -528,7 +546,6 @@ private fun ProfileShelfPane(
                             imageLoader = imageLoader,
                             timeMillis = post.lastOpenedAt?.toEpochMilliseconds(),
                             wide = true,
-                            showBookmark = true,
                             onClick = { onAction(ProfileUiAction.OpenPost(post)) },
                         )
                     }
@@ -546,7 +563,6 @@ private fun ProfileShelfPane(
                             else -> post.watchLaterAt?.toEpochMilliseconds()
                         },
                         wide = true,
-                        showBookmark = true,
                         onClick = { onAction(ProfileUiAction.OpenPost(post)) },
                     )
                 }
@@ -584,22 +600,89 @@ private fun ProfileCompactScreen(
     }
 }
 
-/** 按本地日历日把浏览历史分成「今天 / 昨天 / 更早」。 */
+@Composable
+internal fun LibrarySearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        try {
+            focusRequester.requestFocus()
+        } catch (_: Exception) {
+            // Previews/headless scenes may not expose an active focus owner.
+        }
+    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth().focusRequester(focusRequester),
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+        placeholder = { Text(label, fontSize = 15.sp) },
+        leadingIcon = { AppIcon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    AppIcon(AppIcons.Close, contentDescription = "清除搜索", modifier = Modifier.size(20.dp))
+                }
+            }
+        } else {
+            null
+        },
+    )
+}
+
+internal fun libraryFilterMatches(post: LibraryPost, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return post.title.contains(q, ignoreCase = true) ||
+        post.author.orEmpty().contains(q, ignoreCase = true) ||
+        post.categories.any { it.contains(q, ignoreCase = true) }
+}
+
+private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
+
+private fun floorDivLong(a: Long, b: Long): Long {
+    val q = a / b
+    return if (a % b != 0L && (a < 0L) != (b < 0L)) q - 1L else q
+}
+
+/** Converts days since 1970-01-01 to (year, month, day) using proleptic Gregorian arithmetic. */
+internal fun epochDayToCivil(epochDay: Long): Triple<Int, Int, Int> {
+    val z = epochDay + 719468L
+    val era = floorDivLong(z, 146097L)
+    val doe = z - era * 146097L
+    val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+    val y = yoe + era * 400L
+    val doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+    val mp = (5L * doy + 2L) / 153L
+    val d = doy - (153L * mp + 2L) / 5L + 1L
+    val m = if (mp < 10L) mp + 3L else mp - 9L
+    val year = y + (if (m <= 2L) 1L else 0L)
+    return Triple(year.toInt(), m.toInt(), d.toInt())
+}
+
+/** Groups history by local calendar day labels (today / yesterday / day-before / M月d日) using local UTC offset. */
 internal fun groupHistoryByDay(
     items: List<LibraryPost>,
     nowMillis: Long,
+    offsetMillis: Int = localZoneOffsetMillis(nowMillis),
 ): List<Pair<String, List<LibraryPost>>> {
-    val dayMillis = 24L * 60L * 60L * 1000L
-    val offset = 8L * 60L * 60L * 1000L // 该产品面向中文用户，按 UTC+8 的日界分组。
-    val today = (nowMillis + offset) / dayMillis
+    val offset = offsetMillis.toLong()
+    val today = floorDivLong(nowMillis + offset, DAY_MILLIS)
     val grouped = LinkedHashMap<String, MutableList<LibraryPost>>()
     items.forEach { post ->
         val time = post.lastOpenedAt?.toEpochMilliseconds() ?: return@forEach
-        val day = (time + offset) / dayMillis
+        val day = floorDivLong(time + offset, DAY_MILLIS)
+        val (_, month, dayOfMonth) = epochDayToCivil(day)
         val label = when (today - day) {
             0L -> "今天"
             1L -> "昨天"
-            else -> "更早"
+            2L -> "前天"
+            else -> "${month}月${dayOfMonth}日"
         }
         grouped.getOrPut(label) { mutableListOf() }.add(post)
     }

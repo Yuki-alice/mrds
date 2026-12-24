@@ -33,7 +33,6 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.ui.component.PostCoverThumbnail
 import com.app.mrds.core.ui.icon.AppIcon
-import com.app.mrds.core.ui.icon.AppIcons
 import kotlin.time.Clock
 
 /**
@@ -46,7 +45,6 @@ internal fun LibraryPostRow(
     imageLoader: ArticleImageLoader,
     timeMillis: Long?,
     wide: Boolean,
-    showBookmark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -91,15 +89,6 @@ internal fun LibraryPostRow(
                 .clip(RoundedCornerShape(6.dp)),
             previewSize = if (wide) 480 else 320,
         )
-        if (showBookmark) {
-            AppIcon(
-                AppIcons.Bookmark,
-                filled = post.isFavorite,
-                contentDescription = if (post.isFavorite) "已收藏" else "未收藏",
-                modifier = Modifier.size(22.dp),
-                tint = if (post.isFavorite) colors.primary else colors.onSurfaceVariant,
-            )
-        }
     }
 }
 

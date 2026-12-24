@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +27,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +63,31 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import okio.Path
 import okio.Path.Companion.toPath
+
+internal data class QueueSummary(
+    val activeTransfers: Int,
+    val paused: Int,
+    val failed: Int,
+    val cancelled: Int,
+)
+
+/** Breaks top-level tasks down by actionable status so transfer, pause and failure counts are never mixed. */
+internal fun summarizeDownloadTasks(tasks: List<DownloadTask>): QueueSummary {
+    var active = 0
+    var paused = 0
+    var failed = 0
+    var cancelled = 0
+    tasks.forEach { task ->
+        when (task.state) {
+            DownloadState.QUEUED, DownloadState.RUNNING -> active++
+            DownloadState.PAUSED -> paused++
+            DownloadState.FAILED -> failed++
+            DownloadState.CANCELLED -> cancelled++
+            DownloadState.COMPLETED -> Unit
+        }
+    }
+    return QueueSummary(active, paused, failed, cancelled)
+}
 
 // ---------------------------------------------------------------------------
 // Shared little pieces
@@ -215,10 +242,6 @@ internal fun DownloadedFileRow(
         append(formatBytes(post.totalBytes))
         append(" · ")
         append(archivedDayLabel(post.archivedAt))
-        if (warning != null) {
-            append(" · ")
-            append(warning)
-        }
     }
     val padH = if (compact) 20.dp else 30.dp
     val padV = if (compact) 16.dp else 18.dp
@@ -268,10 +291,27 @@ internal fun DownloadedFileRow(
                 Text(
                     meta,
                     fontSize = if (compact) 12.sp else 13.sp,
-                    color = if (warning != null) colors.error else if (selected) colors.primary.copy(alpha = 0.85f) else colors.onSurfaceVariant,
+                    color = if (selected) colors.primary.copy(alpha = 0.85f) else colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (warning != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = colors.errorContainer,
+                        contentColor = colors.onErrorContainer,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AppIcon(AppIcons.ErrorOutline, null, Modifier.size(14.dp))
+                            Text(warning, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(if (compact) 36.dp else 40.dp)) {
@@ -318,16 +358,15 @@ internal fun DownloadTaskRow(
     } else {
         "${task.stateLabel()} · ${formatBytes(task.bytesDownloaded)}"
     }
+    val isFailure = task.state == DownloadState.FAILED
+    val isRetryState = isFailure || task.state == DownloadState.CANCELLED
     val toggle: Pair<AppIcons, DownloadUiAction>? = when (task.state) {
         DownloadState.RUNNING, DownloadState.QUEUED -> AppIcons.Pause to DownloadUiAction.PauseTask(task.taskId)
         DownloadState.PAUSED -> AppIcons.PlayArrow to DownloadUiAction.ResumeTask(task.taskId)
-        DownloadState.FAILED -> AppIcons.Refresh to DownloadUiAction.RetryTask(task.taskId)
-        DownloadState.CANCELLED -> AppIcons.Refresh to DownloadUiAction.RetryTask(task.taskId)
-        DownloadState.COMPLETED -> null
+        else -> null
     }
     val toggleLabel = when (task.state) {
         DownloadState.PAUSED -> "继续"
-        DownloadState.FAILED, DownloadState.CANCELLED -> "重试"
         else -> "暂停"
     }
 
@@ -361,7 +400,11 @@ internal fun DownloadTaskRow(
                     fontSize = if (compact) 16.sp else 17.sp,
                     lineHeight = if (compact) 23.sp else 24.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (selected) colors.primary else colors.onSurface,
+                    color = when {
+                        isFailure -> colors.error
+                        selected -> colors.primary
+                        else -> colors.onSurface
+                    },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -369,17 +412,44 @@ internal fun DownloadTaskRow(
                 Text(
                     meta,
                     fontSize = if (compact) 12.sp else 13.sp,
-                    color = if (selected) colors.primary.copy(alpha = 0.85f) else colors.onSurfaceVariant,
+                    color = when {
+                        isFailure -> colors.error
+                        selected -> colors.primary.copy(alpha = 0.85f)
+                        else -> colors.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(8.dp))
-                DownloadMeter(progress, height = 4.dp)
+                if (isFailure) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(AppIcons.ErrorOutline, null, Modifier.size(15.dp), tint = colors.error)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            task.failureReason?.takeIf { it.isNotBlank() } ?: "下载中断，请检查网络后重试",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = colors.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    DownloadMeter(progress, height = 4.dp)
+                }
             }
-            if (toggle != null) {
+            if (isRetryState) {
+                TextButton(
+                    onClick = { onAction(DownloadUiAction.RetryTask(task.taskId)) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("重试", color = colors.primary, fontSize = 14.sp)
+                }
+            } else if (toggle != null) {
                 IconButton(
                     onClick = { onAction(toggle.second) },
-                    modifier = Modifier.size(if (compact) 36.dp else 40.dp),
+                    modifier = Modifier.size(if (compact) 44.dp else 48.dp),
                 ) {
                     AppIcon(toggle.first, contentDescription = toggleLabel, tint = colors.onSurface)
                 }
