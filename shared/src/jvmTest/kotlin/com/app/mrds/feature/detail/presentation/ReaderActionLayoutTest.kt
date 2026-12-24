@@ -5,6 +5,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.app.mrds.core.SemanticsQuery
 import com.app.mrds.core.model.DownloadKind
@@ -117,7 +118,8 @@ class ReaderActionLayoutTest {
                 }
                 val currentRoot = assertNotNull(root)
                 assertEquals(1, countDesc(currentRoot, "返回"), "Back must appear only once in the read bar, not again in the toolbar")
-                assertNotNull(SemanticsQuery.findByDesc(currentRoot, "收藏"))
+                val favoriteNode = assertNotNull(SemanticsQuery.findByDesc(currentRoot, "收藏"))
+                assertEquals(ToggleableState.Off, toggleStateOf(favoriteNode))
                 assertNotNull(SemanticsQuery.findByDesc(currentRoot, "评论"))
                 assertNotNull(SemanticsQuery.findByDesc(currentRoot, "阅读样式"))
                 assertNotNull(SemanticsQuery.findByDesc(currentRoot, "更多操作"))
@@ -143,6 +145,17 @@ class ReaderActionLayoutTest {
             node.config[SemanticsProperties.ContentDescription].any { it == desc }
         ) 1 else 0
         return own + node.children.sumOf { countDesc(it, desc) }
+    }
+
+    private fun toggleStateOf(node: SemanticsNode): ToggleableState? {
+        var current: SemanticsNode? = node
+        while (current != null) {
+            if (SemanticsProperties.ToggleableState in current.config) {
+                return current.config[SemanticsProperties.ToggleableState]
+            }
+            current = current.parent
+        }
+        return null
     }
 
     private fun task(

@@ -73,6 +73,7 @@ import com.app.mrds.core.model.DownloadedMediaItem
 import com.app.mrds.core.model.OfflineArchive
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.ui.adaptive.PaneBackHandler
+import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.EmptyState
@@ -94,6 +95,7 @@ internal fun DownloadRoute(
     onOpenDownloadSettings: (() -> Unit)? = null,
     onOpenStorage: (() -> Unit)? = null,
     onDetailVisibilityChanged: (Boolean) -> Unit = {},
+    windowLayout: WindowLayout? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -121,6 +123,7 @@ internal fun DownloadRoute(
         onOpenStorage = onOpenStorage,
         onDetailVisibilityChanged = onDetailVisibilityChanged,
         modifier = modifier,
+        windowLayout = windowLayout,
     )
 }
 
@@ -131,6 +134,9 @@ private sealed interface DownloadDialog {
 
 /** 宽屏两栏的阈值：扣掉导航轨后的内容宽度低于它时退回单列逐级进入。 */
 private val TwoPaneMinContentWidthDp = 960
+
+internal fun downloadLeftPaneWidthDp(contentWidthDp: Int): Int =
+    (contentWidthDp * 44 / 100).coerceIn(420, 550)
 
 @Composable
 internal fun DownloadScreen(
@@ -143,10 +149,12 @@ internal fun DownloadScreen(
     onOpenDownloadSettings: (() -> Unit)? = null,
     onOpenStorage: (() -> Unit)? = null,
     onDetailVisibilityChanged: (Boolean) -> Unit = {},
+    windowLayout: WindowLayout? = null,
 ) {
-    val layout = rememberWindowLayout()
+    val layout = windowLayout ?: rememberWindowLayout()
     val phone = layout.isCompactWidth
     val twoPane = !phone && layout.contentWidthDp >= TwoPaneMinContentWidthDp
+    val leftPaneWidth = downloadLeftPaneWidthDp(layout.contentWidthDp).dp
 
     var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -194,7 +202,7 @@ internal fun DownloadScreen(
     ) {
         Row(Modifier.fillMaxSize()) {
             if (!singlePaneDetailVisible) {
-                Box(if (twoPane) Modifier.width(550.dp).fillMaxHeight() else Modifier.fillMaxSize()) {
+                Box(if (twoPane) Modifier.width(leftPaneWidth).fillMaxHeight() else Modifier.fillMaxSize()) {
                     DownloadListContent(
                         state, visibleArchives, visibleTasks, listState,
                         covers = covers,

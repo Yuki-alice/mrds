@@ -185,9 +185,10 @@ internal fun DetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = ReaderToolbarClearance)) },
     ) { innerPadding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
-            val compact = windowLayout.isCompactWidth
-            val focus = state.isImmersiveFullscreen
             val available = maxWidth
+            // Pane width (not window width) decides compact reading typography and chrome density.
+            val compact = available < 600.dp
+            val focus = state.isImmersiveFullscreen
 
             // 评论：优先右栏 438dp（无分栏 / 已退出分栏的宽屏）；放不下时退到底部面板。
             val sideComments = state.commentsOpen && !compact &&

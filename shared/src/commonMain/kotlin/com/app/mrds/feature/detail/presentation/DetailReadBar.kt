@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +81,7 @@ internal fun DetailReadBar(
         Modifier
     }
 
-    Box(modifier.fillMaxWidth().height(barHeight).then(backgroundModifier)) {
+    Box(modifier.fillMaxWidth().statusBarsPadding().height(barHeight).then(backgroundModifier)) {
         Row(
             modifier = Modifier.fillMaxSize().padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -121,15 +127,23 @@ internal fun DetailReadBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val favoriteLabel = if (state.isFavorite) "取消收藏" else "收藏"
                 IconTooltip(label = favoriteLabel) {
-                    IconButton(
-                        onClick = { onAction(DetailUiAction.ToggleFavorite) },
+                    IconToggleButton(
+                        checked = state.isFavorite,
+                        onCheckedChange = { onAction(DetailUiAction.ToggleFavorite) },
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.iconToggleButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = colors.onSurfaceVariant,
+                            checkedContainerColor = colors.primaryContainer,
+                            checkedContentColor = colors.onPrimaryContainer,
+                        ),
                         modifier = Modifier.size(48.dp).handPointer(),
                     ) {
                         AppIcon(
                             symbol = AppIcons.Bookmark,
                             contentDescription = favoriteLabel,
                             filled = state.isFavorite,
-                            tint = if (state.isFavorite) colors.primary else colors.onSurfaceVariant,
+                            tint = LocalContentColor.current,
                             modifier = Modifier.size(22.dp),
                         )
                     }

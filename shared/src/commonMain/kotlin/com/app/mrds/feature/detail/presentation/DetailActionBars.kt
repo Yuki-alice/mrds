@@ -1,7 +1,6 @@
 package com.app.mrds.feature.detail.presentation
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +14,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SplitButtonDefaults
@@ -95,26 +96,26 @@ internal fun FloatingReaderToolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ReaderToolbarIconButton(
+                ReaderToolbarToggleButton(
                     icon = AppIcons.Bookmark,
                     filled = state.isFavorite,
-                    selected = state.isFavorite,
+                    checked = state.isFavorite,
                     contentDescription = if (state.isFavorite) "取消收藏" else "收藏",
-                    onClick = { onAction(DetailUiAction.ToggleFavorite) },
+                    onCheckedChange = { onAction(DetailUiAction.ToggleFavorite) },
                 )
-                ReaderToolbarIconButton(
+                ReaderToolbarToggleButton(
                     icon = AppIcons.Schedule,
                     filled = state.isWatchLater,
-                    selected = state.isWatchLater,
+                    checked = state.isWatchLater,
                     contentDescription = if (state.isWatchLater) "移出稍后看" else "稍后看",
-                    onClick = { onAction(DetailUiAction.ToggleWatchLater) },
+                    onCheckedChange = { onAction(DetailUiAction.ToggleWatchLater) },
                 )
-                ReaderToolbarIconButton(
+                ReaderToolbarToggleButton(
                     icon = AppIcons.ChatBubble,
                     filled = state.commentsOpen,
-                    selected = state.commentsOpen,
+                    checked = state.commentsOpen,
                     contentDescription = if (state.commentsOpen) "关闭评论" else "评论",
-                    onClick = { onAction(DetailUiAction.ToggleComments) },
+                    onCheckedChange = { onAction(DetailUiAction.ToggleComments) },
                 )
                 if (!isCompact && !state.commentsOpen) {
                     ReaderToolbarIconButton(
@@ -231,27 +232,52 @@ private fun ReaderToolbarIconButton(
     icon: AppIcons,
     contentDescription: String,
     onClick: () -> Unit,
-    selected: Boolean = false,
+    iconSize: Dp = 22.dp,
+) {
+    IconTooltip(label = contentDescription) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(48.dp).handPointer(),
+        ) {
+            AppIcon(
+                symbol = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderToolbarToggleButton(
+    icon: AppIcons,
+    checked: Boolean,
+    contentDescription: String,
+    onCheckedChange: (Boolean) -> Unit,
     filled: Boolean = false,
     iconSize: Dp = 22.dp,
 ) {
     val colors = MaterialTheme.colorScheme
     IconTooltip(label = contentDescription) {
-        IconButton(
-            onClick = onClick,
+        IconToggleButton(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            shape = CircleShape,
+            colors = IconButtonDefaults.iconToggleButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = colors.onSurfaceVariant,
+                checkedContainerColor = colors.primaryContainer,
+                checkedContentColor = colors.onPrimaryContainer,
+            ),
             modifier = Modifier
                 .size(48.dp)
-                .handPointer()
-                .background(
-                    color = if (selected) colors.primaryContainer else Color.Transparent,
-                    shape = CircleShape,
-                ),
+                .handPointer(),
         ) {
             AppIcon(
                 symbol = icon,
                 contentDescription = contentDescription,
                 filled = filled,
-                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                tint = LocalContentColor.current,
                 modifier = Modifier.size(iconSize),
             )
         }
