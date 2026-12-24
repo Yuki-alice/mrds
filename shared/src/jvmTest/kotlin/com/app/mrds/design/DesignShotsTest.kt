@@ -521,7 +521,7 @@ class DesignShotsTest {
                 publishedLabel = labels[index % labels.size],
                 categories = listOf(categories()[1 + index % 5]),
                 coverUrl = covers[index % covers.size],
-                hot = index % 3 == 0,
+                hot = index % 5 < 3,
             )
         },
         categories = categories().drop(1).map { Category(it, it) },
@@ -549,7 +549,10 @@ class DesignShotsTest {
             publishedAt = null,
             publishedLabel = "12 分钟前",
             categories = listOf(Category("travel", "旅行")),
-            tags = emptyList(),
+            tags = listOf(
+                com.app.mrds.core.model.PostLink("江之电", "https://example.com/tag/enoden/"),
+                com.app.mrds.core.model.PostLink("镰仓散步", "https://example.com/tag/kamakura/"),
+            ),
             blocks = blocks,
             filteredNodes = 0,
         )
@@ -564,15 +567,18 @@ class DesignShotsTest {
                 count = 128,
                 topLevel = 24,
                 items = listOf(
-                    PostComment("c1", "", "去年也坐过这一段，刚出小巷，车厢里的人都转头看海了。", null, "9 分钟前", "周日来信", null, false, false, false, false, emptyList()),
-                    PostComment("c2", "", "想知道第一段视频是几点拍的？光照到车窗上的颜色好漂亮。", null, "8 分钟前", "木木", null, false, false, false, false, emptyList()),
+                    PostComment("c1", "", "去年也坐过这一段，刚出小巷，车厢里的人都转头看海了。", null, "9 分钟前", "周日来信", null, false, false, false, true, emptyList()),
+                    PostComment("c2", "", "想知道第一段视频是几点拍的？光照到车窗上的颜色好漂亮。", null, "8 分钟前", "木木", null, false, false, true, false, listOf(
+                        PostComment("c2-1", "c2", "我是上个月去的，下午四点左右光线最好。", null, "7 分钟前", "旅人甲", null, false, false, false, false, emptyList()),
+                        PostComment("c2-2", "c2", "同感觉，靠右窗位置更出片。", null, "6 分钟前", "旅人乙", null, false, false, false, false, emptyList()),
+                    )),
                     PostComment("c3", "", "喜欢道口那张照片，连等车的时间都变慢了。", null, "6 分钟前", "远山", null, false, false, false, false, emptyList()),
                     PostComment("c4", "", "第二段里浪打过来的声音，戴上耳机听特别清楚。", null, "4 分钟前", "阿澈", null, false, false, false, false, emptyList()),
                 ),
             ),
             commentsOpen = commentsOpen,
             bodyTextSizeSp = 17,
-            maxLineWidthDp = 744,
+            maxLineWidthDp = 680,
         )
     }
 
