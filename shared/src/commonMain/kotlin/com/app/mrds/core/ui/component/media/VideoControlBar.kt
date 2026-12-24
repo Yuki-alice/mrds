@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -55,6 +56,30 @@ import org.openani.mediamp.compose.MediampPlayerSurface
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.isLoadingOrBuffering
 import org.openani.mediamp.togglePlayWhenReady
+
+/** Keyboard actions scoped to a focused player surface (never global page Back). */
+internal enum class PlayerKeyAction {
+    TogglePlayPause,
+    SeekBack,
+    SeekForward,
+    ToggleFullscreen,
+    ExitFullscreen,
+}
+
+internal fun playerKeyActionFor(key: Key): PlayerKeyAction? = when {
+    key == Key.Spacebar || key == Key.K -> PlayerKeyAction.TogglePlayPause
+    key == Key.DirectionLeft -> PlayerKeyAction.SeekBack
+    key == Key.DirectionRight -> PlayerKeyAction.SeekForward
+    key == Key.F -> PlayerKeyAction.ToggleFullscreen
+    key == Key.Escape -> PlayerKeyAction.ExitFullscreen
+    else -> null
+}
+
+/** Clamped seek target in milliseconds; unknown/non-positive duration resolves to the start. */
+internal fun seekTargetWithin(currentMs: Long, deltaMs: Long, durationMs: Long): Long {
+    if (durationMs <= 0L) return 0L
+    return (currentMs + deltaMs).coerceIn(0L, durationMs)
+}
 
 @Composable
 internal fun VideoControlBar(

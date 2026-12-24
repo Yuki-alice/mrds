@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.component.IconTooltip
+import com.app.mrds.core.ui.component.handPointer
 
 /**
  * 详情阅读顶栏：左侧返回 + 频道/滚动标题；右侧只放收藏、字号和更多菜单。
@@ -117,14 +119,20 @@ internal fun DetailReadBar(
             }
             if (isFocus || (!deep && state.detail?.categories.isNullOrEmpty())) Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onAction(DetailUiAction.ToggleFavorite) }) {
-                    AppIcon(
-                        symbol = AppIcons.Bookmark,
-                        contentDescription = if (state.isFavorite) "取消收藏" else "收藏",
-                        filled = state.isFavorite,
-                        tint = if (state.isFavorite) colors.primary else colors.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
+                val favoriteLabel = if (state.isFavorite) "取消收藏" else "收藏"
+                IconTooltip(label = favoriteLabel) {
+                    IconButton(
+                        onClick = { onAction(DetailUiAction.ToggleFavorite) },
+                        modifier = Modifier.size(48.dp).handPointer(),
+                    ) {
+                        AppIcon(
+                            symbol = AppIcons.Bookmark,
+                            contentDescription = favoriteLabel,
+                            filled = state.isFavorite,
+                            tint = if (state.isFavorite) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
                 DetailTypeSizeMenu(state = state, onAction = onAction)
                 DetailMoreMenu(state = state, isFocus = isFocus, onAction = onAction)
@@ -147,8 +155,10 @@ private fun ReadbarAction(
     iconSize: Dp,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        AppIcon(icon, contentDescription = contentDescription, modifier = Modifier.size(iconSize))
+    IconTooltip(label = contentDescription) {
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp).handPointer()) {
+            AppIcon(icon, contentDescription = contentDescription, modifier = Modifier.size(iconSize))
+        }
     }
 }
 
@@ -160,8 +170,13 @@ private fun DetailTypeSizeMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
-            AppIcon(AppIcons.FormatSize, "阅读样式", modifier = Modifier.size(23.dp))
+        IconTooltip(label = "阅读样式") {
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(48.dp).handPointer(),
+            ) {
+                AppIcon(AppIcons.FormatSize, "阅读样式", modifier = Modifier.size(23.dp))
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             listOf(14 to "小号", 16 to "默认", 18 to "大号", 20 to "特大号").forEach { (size, label) ->
@@ -186,8 +201,13 @@ private fun DetailMoreMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
-            AppIcon(AppIcons.MoreHoriz, "更多操作", modifier = Modifier.size(23.dp))
+        IconTooltip(label = "更多操作") {
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(48.dp).handPointer(),
+            ) {
+                AppIcon(AppIcons.MoreHoriz, "更多操作", modifier = Modifier.size(23.dp))
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(

@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.app.mrds.core.model.DownloadKind
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
+import com.app.mrds.core.ui.component.IconTooltip
+import com.app.mrds.core.ui.component.handPointer
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.AppShapeTokens
@@ -148,6 +150,7 @@ internal fun FloatingReaderToolbar(
                             leadingButton = {
                                 SplitButtonDefaults.LeadingButton(
                                     onClick = { onAction(DetailUiAction.DownloadFullPost) },
+                                    modifier = Modifier.handPointer(),
                                 ) {
                                     if (visualState == ReaderDownloadVisualState.ACTIVE) {
                                         Box(
@@ -177,6 +180,7 @@ internal fun FloatingReaderToolbar(
                             trailingButton = {
                                 SplitButtonDefaults.TrailingButton(
                                     onClick = { downloadMenu = !downloadMenu },
+                                    modifier = Modifier.handPointer(),
                                 ) {
                                     AppIcon(
                                         symbol = AppIcons.KeyboardArrowDown,
@@ -232,21 +236,24 @@ private fun ReaderToolbarIconButton(
     iconSize: Dp = 22.dp,
 ) {
     val colors = MaterialTheme.colorScheme
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(48.dp)
-            .background(
-                color = if (selected) colors.primaryContainer else Color.Transparent,
-                shape = CircleShape,
-            ),
-    ) {
-        AppIcon(
-            symbol = icon,
-            contentDescription = contentDescription,
-            filled = filled,
-            tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-            modifier = Modifier.size(iconSize),
-        )
+    IconTooltip(label = contentDescription) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(48.dp)
+                .handPointer()
+                .background(
+                    color = if (selected) colors.primaryContainer else Color.Transparent,
+                    shape = CircleShape,
+                ),
+        ) {
+            AppIcon(
+                symbol = icon,
+                contentDescription = contentDescription,
+                filled = filled,
+                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                modifier = Modifier.size(iconSize),
+            )
+        }
     }
 }

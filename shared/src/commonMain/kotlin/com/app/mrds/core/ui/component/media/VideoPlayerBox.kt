@@ -35,8 +35,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +65,7 @@ import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlin.time.Clock
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
@@ -88,6 +101,7 @@ internal fun VideoPlayerBox(
     var controlsEpoch by remember { mutableStateOf(0) }
     var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var dragStartMs by remember { mutableStateOf(0L) }
+    val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(showRestartHint) {
         if (showRestartHint) {
@@ -110,6 +124,44 @@ internal fun VideoPlayerBox(
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(cornerRadius))
             .background(Color.Black)
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown ||
+                    event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
+                ) {
+                    return@onPreviewKeyEvent false
+                }
+                when (playerKeyActionFor(event.key)) {
+                    null, PlayerKeyAction.ExitFullscreen -> false
+                    PlayerKeyAction.TogglePlayPause -> {
+                        player.togglePlayWhenReady()
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    }
+                    PlayerKeyAction.SeekBack -> {
+                        player.seekTo(
+                            seekTargetWithin(player.currentPositionMillis.value, -10_000L, durationMs),
+                        )
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    }
+                    PlayerKeyAction.SeekForward -> {
+                        player.seekTo(
+                            seekTargetWithin(player.currentPositionMillis.value, 10_000L, durationMs),
+                        )
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    }
+                    PlayerKeyAction.ToggleFullscreen -> {
+                        onToggleFullscreen()
+                        true
+                    }
+                }
+            }
+            .focusable()
             .semantics {
                 contentDescription = "视频播放器"
                 stateDescription = if (playerState.playWhenReady) "播放中" else "已暂停"
@@ -134,6 +186,7 @@ internal fun VideoPlayerBox(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
+                        runCatching { focusRequester.requestFocus() }
                         if (controlsVisible) {
                             controlsVisible = false
                         } else {
@@ -168,6 +221,23 @@ internal fun VideoPlayerBox(
                     },
                     onDragCancel = { seekPreviewMs = null },
                 )
+            }
+            .pointerInput(Unit) {
+                // Pointer hover wakes controls on desktop without per-frame recompositions.
+                var lastWakeMs = Long.MIN_VALUE
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Move || event.type == PointerEventType.Enter) {
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            if (!controlsVisible || now - lastWakeMs >= 500L) {
+                                lastWakeMs = now
+                                controlsVisible = true
+                                controlsEpoch += 1
+                            }
+                        }
+                    }
+                }
             },
     ) {
         MediampPlayerSurface(mediampPlayer = player, modifier = Modifier.fillMaxSize())

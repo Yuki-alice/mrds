@@ -16,6 +16,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -86,6 +95,43 @@ private val NavSavedStateConfig = SavedStateConfiguration {
     serializersModule = AppNavSerializers
 }
 
+/** App-wide shortcut intents dispatched from the root navigation focus chain. */
+internal enum class GlobalShortcutAction {
+    OpenSearch,
+    SelectFeed,
+    SelectDownload,
+    SelectProfile,
+    NavigateBack,
+}
+
+/**
+ * App-wide shortcuts bound to `Modifier.onPreviewKeyEvent` on the root navigation container.
+ * Only modifier combinations are consumed so plain letters, Enter, Space and arrows remain
+ * available to focused text fields and controls. Escape is intentionally NOT mapped here:
+ * per desktop keyboard guidance Escape dismisses temporary UI, never general page Back.
+ * Alt+Left maps to browser/desktop back within the active back stack.
+ *
+ * CMP 1.13 desktop does not expose a common `onProvideKeyboardShortcuts` modifier in `ui`,
+ * so system keyboard-shortcut-helper entries are not published from commonMain.
+ */
+internal fun globalShortcutAction(
+    key: Key,
+    ctrl: Boolean,
+    meta: Boolean,
+    alt: Boolean,
+    shift: Boolean,
+): GlobalShortcutAction? {
+    val command = (ctrl || meta) && !alt
+    return when {
+        command && !shift && (key == Key.K || key == Key.F) -> GlobalShortcutAction.OpenSearch
+        command && !shift && key == Key.One -> GlobalShortcutAction.SelectFeed
+        command && !shift && key == Key.Two -> GlobalShortcutAction.SelectDownload
+        command && !shift && key == Key.Three -> GlobalShortcutAction.SelectProfile
+        alt && !ctrl && !meta && key == Key.DirectionLeft -> GlobalShortcutAction.NavigateBack
+        else -> null
+    }
+}
+
 @Composable
 internal fun AppNavigation(
     floatingNavBar: Boolean = false,
@@ -105,9 +151,10 @@ internal fun AppNavigation(
 
     val tasks by remember(downloadRepository) { downloadRepository.getTasksStream() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeDownloadCount = remember(tasks) {
+        // Badge surfaces transfers in flight only; paused and failed tasks are visible in Download Center.
         tasks.count { task ->
             task.parentTaskId == null &&
-                (task.state == DownloadState.QUEUED || task.state == DownloadState.RUNNING || task.state == DownloadState.PAUSED)
+                (task.state == DownloadState.QUEUED || task.state == DownloadState.RUNNING)
         }
     }
 
@@ -191,6 +238,17 @@ internal fun AppNavigation(
         }
     }
 
+    fun selectTopDestination(destination: TopDestination) {
+        detailImmersiveFullscreen = false
+        detailCommentsOpen = false
+        if (destination != TopDestination.DOWNLOAD) downloadDetailOpen = false
+        if (selectedTab == destination) {
+            while (activeBackStack.size > 1) popSafely(activeBackStack)
+        } else {
+            selectedTab = destination
+        }
+    }
+
     AdaptiveNavShell(
         layout = windowLayout,
         currentDestination = selectedTab,
@@ -200,27 +258,69 @@ internal fun AppNavigation(
             (windowLayout.showNavigationRail || activeBackStack.size == 1),
         floatingNavBar = floatingNavBar,
         downloadBadgeCount = activeDownloadCount,
-        onSelectDestination = { destination ->
-            detailImmersiveFullscreen = false
-            detailCommentsOpen = false
-            if (destination != TopDestination.DOWNLOAD) downloadDetailOpen = false
-            if (selectedTab == destination) {
-                while (activeBackStack.size > 1) popSafely(activeBackStack)
-            } else {
-                selectedTab = destination
-            }
-        },
+        onSelectDestination = ::selectTopDestination,
     ) { contentPadding ->
-        NavDisplay(
-            modifier = Modifier.fillMaxSize().padding(bottom = contentPadding.calculateBottomPadding()),
-            entries = entries,
-            sceneStrategies = strategies,
-            onBack = {
-                detailImmersiveFullscreen = false
-                detailCommentsOpen = false
-                popSafely(activeBackStack)
-            },
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (
+                        globalShortcutAction(
+                            key = event.key,
+                            ctrl = event.isCtrlPressed,
+                            meta = event.isMetaPressed,
+                            alt = event.isAltPressed,
+                            shift = event.isShiftPressed,
+                        )
+                    ) {
+                        null -> false
+                        GlobalShortcutAction.OpenSearch -> {
+                            if (activeBackStack.lastOrNull() !is SearchRoute) {
+                                detailImmersiveFullscreen = false
+                                activeBackStack.add(SearchRoute())
+                            }
+                            true
+                        }
+                        GlobalShortcutAction.SelectFeed -> {
+                            selectTopDestination(TopDestination.FEED)
+                            true
+                        }
+                        GlobalShortcutAction.SelectDownload -> {
+                            selectTopDestination(TopDestination.DOWNLOAD)
+                            true
+                        }
+                        GlobalShortcutAction.SelectProfile -> {
+                            selectTopDestination(TopDestination.PROFILE)
+                            true
+                        }
+                        GlobalShortcutAction.NavigateBack -> when {
+                            detailImmersiveFullscreen -> {
+                                detailImmersiveFullscreen = false
+                                detailCommentsOpen = false
+                                true
+                            }
+                            activeBackStack.size > 1 -> {
+                                detailCommentsOpen = false
+                                popSafely(activeBackStack)
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                },
+        ) {
+            NavDisplay(
+                modifier = Modifier.fillMaxSize().padding(bottom = contentPadding.calculateBottomPadding()),
+                entries = entries,
+                sceneStrategies = strategies,
+                onBack = {
+                    detailImmersiveFullscreen = false
+                    detailCommentsOpen = false
+                    popSafely(activeBackStack)
+                },
+            )
+        }
     }
 }
 

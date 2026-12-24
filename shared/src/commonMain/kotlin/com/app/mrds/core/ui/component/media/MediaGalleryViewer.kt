@@ -3,6 +3,7 @@ package com.app.mrds.core.ui.component.media
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.ui.component.ArticleZoomImage
+import com.app.mrds.core.ui.component.IconTooltip
+import com.app.mrds.core.ui.component.handPointer
 import com.app.mrds.core.ui.component.rememberArticleZoomState
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
@@ -81,6 +95,13 @@ sealed interface GalleryImage {
 
 private val GalleryBackdrop = Color(0xFF101211)
 
+/** Directional key delta for gallery paging; callers clamp to page bounds rather than wrapping. */
+internal fun galleryKeyDirection(key: Key): Int? = when {
+    key == Key.DirectionLeft -> -1
+    key == Key.DirectionRight -> 1
+    else -> null
+}
+
 /**
  * 可复用的全屏图片查看器（MRDS Complete wide-gallery / phone-gallery）：
  * #101211 暗底、大图 contain、底部缩略图条（73×54，圆角 5，选中白描边）、左右切换、关闭。
@@ -104,6 +125,11 @@ internal fun MediaGalleryViewer(
     val scope = rememberCoroutineScope()
     val zoomStates = remember { mutableStateMapOf<Int, CoilZoomState>() }
     val thumbnailListState = rememberLazyListState()
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     LaunchedEffect(pagerState.currentPage, images.size) {
         if (images.size > 1) {
@@ -111,7 +137,34 @@ internal fun MediaGalleryViewer(
         }
     }
 
-    Box(modifier.fillMaxSize().background(GalleryBackdrop).statusBarsPadding().navigationBarsPadding()) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(GalleryBackdrop)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown ||
+                    event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
+                ) {
+                    return@onPreviewKeyEvent false
+                }
+                if (event.key == Key.Escape) {
+                    val close = onClose ?: return@onPreviewKeyEvent false
+                    close()
+                    return@onPreviewKeyEvent true
+                }
+                val direction = galleryKeyDirection(event.key) ?: return@onPreviewKeyEvent false
+                if (images.size <= 1) return@onPreviewKeyEvent false
+                val target = (pagerState.currentPage + direction).coerceIn(0, images.lastIndex)
+                if (target != pagerState.currentPage) {
+                    scope.launch { pagerState.animateScrollToPage(target) }
+                }
+                true
+            }
+            .focusable(),
+    ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 22.dp)) {
             // .topbar: 88dp 高，返回箭头 + 索引 + 右侧下载
             Row(
@@ -120,8 +173,13 @@ internal fun MediaGalleryViewer(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (onClose != null) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
-                        AppIcon(AppIcons.ArrowBack, contentDescription = "关闭图片", tint = Color.White)
+                    IconTooltip(label = "关闭图片") {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(44.dp).handPointer(),
+                        ) {
+                            AppIcon(AppIcons.ArrowBack, contentDescription = "关闭图片", tint = Color.White)
+                        }
                     }
                 }
                 Text(
@@ -132,11 +190,17 @@ internal fun MediaGalleryViewer(
                 )
                 Spacer(Modifier.weight(1f))
                 if (onDownload != null) {
-                    IconButton(
-                        onClick = { onDownload(pagerState.currentPage) },
-                        modifier = Modifier.size(42.dp),
-                    ) {
-                        AppIcon(AppIcons.Download, contentDescription = "下载图片", tint = Color.White)
+                    IconTooltip(label = "保存到离线库") {
+                        IconButton(
+                            onClick = { onDownload(pagerState.currentPage) },
+                            modifier = Modifier.size(44.dp).handPointer(),
+                        ) {
+                            AppIcon(
+                                AppIcons.Download,
+                                contentDescription = "保存到离线库",
+                                tint = Color.White,
+                            )
+                        }
                     }
                 }
             }
@@ -164,39 +228,71 @@ internal fun MediaGalleryViewer(
                         )
                     }
                 }
-                GalleryZoomControls(
-                    zoomStateProvider = { zoomStates[pagerState.currentPage] },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                )
                 if (images.size > 1) {
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                pagerState.animateScrollToPage((pagerState.currentPage - 1 + images.size) % images.size)
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.CenterStart),
+                    val canGoPrev = pagerState.currentPage > 0
+                    val canGoNext = pagerState.currentPage < images.lastIndex
+                    Box(
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp),
                     ) {
-                        AppIcon(AppIcons.ChevronLeft, contentDescription = "上一张", tint = Color.White)
+                        IconTooltip(label = "上一张") {
+                            IconButton(
+                                onClick = {
+                                    val target = pagerState.currentPage - 1
+                                    if (target >= 0) scope.launch { pagerState.animateScrollToPage(target) }
+                                },
+                                enabled = canGoPrev,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                            ) {
+                                AppIcon(
+                                    AppIcons.ChevronLeft,
+                                    contentDescription = "上一张",
+                                    tint = Color.White.copy(alpha = if (canGoPrev) 1f else 0.45f),
+                                )
+                            }
+                        }
                     }
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                pagerState.animateScrollToPage((pagerState.currentPage + 1) % images.size)
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.CenterEnd),
+                    Box(
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
                     ) {
-                        AppIcon(AppIcons.ChevronRight, contentDescription = "下一张", tint = Color.White)
+                        IconTooltip(label = "下一张") {
+                            IconButton(
+                                onClick = {
+                                    val target = pagerState.currentPage + 1
+                                    if (target < images.size) scope.launch { pagerState.animateScrollToPage(target) }
+                                },
+                                enabled = canGoNext,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                            ) {
+                                AppIcon(
+                                    AppIcons.ChevronRight,
+                                    contentDescription = "下一张",
+                                    tint = Color.White.copy(alpha = if (canGoNext) 1f else 0.45f),
+                                )
+                            }
+                        }
                     }
                 }
+            }
+
+            // Fixed zoom chrome below the image viewport so it never covers the picture's bottom edge.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                GalleryZoomControls(
+                    zoomStateProvider = { zoomStates[pagerState.currentPage] },
+                )
             }
 
             if (images.size > 1) {
                 // .strip: 73×54 缩略图，圆角 5，选中白描边（outline 2 + offset 3）；多图时可横向滑动
                 LazyRow(
                     state = thumbnailListState,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
                     itemsIndexed(

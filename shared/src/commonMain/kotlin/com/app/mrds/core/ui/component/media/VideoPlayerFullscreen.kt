@@ -37,8 +37,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +66,7 @@ import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlin.time.Clock
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
@@ -116,6 +129,11 @@ internal fun VideoPlayerFullscreenContent(
     var controlsEpoch by remember { mutableStateOf(0) }
     var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var dragStartMs by remember { mutableStateOf(0L) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     LaunchedEffect(controlsEpoch, playerState.playWhenReady, playerState.mediaStatus) {
         if (controlsVisible && playerState.playWhenReady && playerState.mediaStatus == MediaStatus.Ready) {
@@ -126,6 +144,51 @@ internal fun VideoPlayerFullscreenContent(
 
     Box(
         Modifier.fillMaxSize()
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown ||
+                    event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
+                ) {
+                    return@onPreviewKeyEvent false
+                }
+                when (val action = playerKeyActionFor(event.key)) {
+                    null -> false
+                    PlayerKeyAction.ExitFullscreen -> {
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        // Consume so the Dialog onDismissRequest does not fire a second time.
+                        onExitFullscreen()
+                        true
+                    }
+                    PlayerKeyAction.TogglePlayPause -> {
+                        player.togglePlayWhenReady()
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    }
+                    PlayerKeyAction.SeekBack -> {
+                        player.seekTo(
+                            seekTargetWithin(player.currentPositionMillis.value, -10_000L, durationMs),
+                        )
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    }
+                    PlayerKeyAction.SeekForward -> {
+                        player.seekTo(
+                            seekTargetWithin(player.currentPositionMillis.value, 10_000L, durationMs),
+                        )
+                        controlsVisible = true
+                        controlsEpoch += 1
+                        true
+                    }
+                    PlayerKeyAction.ToggleFullscreen -> {
+                        onExitFullscreen()
+                        true
+                    }
+                }
+            }
+            .focusable()
             .background(Color.Black)
             .semantics {
                 contentDescription = "视频播放器"
@@ -185,6 +248,23 @@ internal fun VideoPlayerFullscreenContent(
                     },
                     onDragCancel = { seekPreviewMs = null },
                 )
+            }
+            .pointerInput(Unit) {
+                // Mouse hover/move wakes hidden controls; throttle timestamp bumps while visible.
+                var lastWakeMs = Long.MIN_VALUE
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Move || event.type == PointerEventType.Enter) {
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            if (!controlsVisible || now - lastWakeMs >= 500L) {
+                                lastWakeMs = now
+                                controlsVisible = true
+                                controlsEpoch += 1
+                            }
+                        }
+                    }
+                }
             },
     ) {
         MediampPlayerSurface(mediampPlayer = player, modifier = Modifier.fillMaxSize())

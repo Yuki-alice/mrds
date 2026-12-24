@@ -92,13 +92,13 @@ class MediaGalleryViewerTest {
                     pump(10)
                     assertEquals(100, currentPercent())
 
-                    click("下载图片")
+                    click("保存到离线库")
                     assertEquals(0, downloaded)
 
                     click("下一张")
                     pump(20)
                     assertTrue("2 / 2" in SemanticsQuery.texts(scene.semanticsOwners.first().rootSemanticsNode))
-                    click("下载图片")
+                    click("保存到离线库")
                     assertEquals(1, downloaded)
                 } finally {
                     scene.close()
