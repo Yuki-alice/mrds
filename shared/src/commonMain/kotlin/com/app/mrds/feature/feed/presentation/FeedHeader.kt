@@ -1,5 +1,7 @@
 package com.app.mrds.feature.feed.presentation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +32,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -51,12 +57,14 @@ import com.app.mrds.core.model.Category
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.AppShapeTokens
 import mrds.shared.generated.resources.Res
 import mrds.shared.generated.resources.close_channels
 import mrds.shared.generated.resources.feed_all
 import mrds.shared.generated.resources.feed_all_channels
 import mrds.shared.generated.resources.feed_cards
 import mrds.shared.generated.resources.feed_list
+import mrds.shared.generated.resources.feed_refresh
 import mrds.shared.generated.resources.feed_search
 import org.jetbrains.compose.resources.stringResource
 
@@ -84,7 +92,7 @@ internal fun FeedHeader(
         when {
             layout.inPane -> PaneHeader(layout, categories, selectedSlug, cardMode, onSearch, onToggleMode, onSelect, onShowChannels)
             layout.isPhone -> PhoneHeader(layout, categories, selectedSlug, cardMode, onSearch, onToggleMode, onSelect, onShowChannels)
-            else -> WideHeader(layout, categories, selectedSlug, cardMode, onSearch, onToggleMode, onSelect, onShowChannels)
+            else -> WideHeader(layout, categories, selectedSlug, cardMode, onSearch, onRefresh, onToggleMode, onSelect, onShowChannels)
         }
     }
 }
@@ -96,6 +104,7 @@ private fun WideHeader(
     selectedSlug: String?,
     cardMode: FeedCardMode,
     onSearch: () -> Unit,
+    onRefresh: () -> Unit,
     onToggleMode: () -> Unit,
     onSelect: (String?) -> Unit,
     onShowChannels: () -> Unit,
@@ -124,21 +133,27 @@ private fun WideHeader(
                 onSelect = onSelect,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
-            if (categories.size > 5) {
-                IconButton(onClick = onShowChannels, modifier = Modifier.size(36.dp)) {
-                    AppIcon(
-                        AppIcons.KeyboardArrowDown,
-                        contentDescription = stringResource(Res.string.feed_all_channels),
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            IconButton(onClick = onShowChannels, modifier = Modifier.size(44.dp)) {
+                AppIcon(
+                    AppIcons.KeyboardArrowDown,
+                    contentDescription = stringResource(Res.string.feed_all_channels),
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.width(8.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
+                    AppIcon(
+                        AppIcons.Refresh,
+                        contentDescription = stringResource(Res.string.feed_refresh),
+                        modifier = Modifier.size(23.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 SearchAction(onSearch)
                 ViewModeSwitch(cardMode, onToggleMode, buttonWidth = 49.dp, buttonHeight = 37.dp)
             }
@@ -182,7 +197,7 @@ private fun PhoneHeader(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp).padding(start = 20.dp, end = 14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChannelTabsRow(
@@ -193,7 +208,7 @@ private fun PhoneHeader(
                 onSelect = onSelect,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
-            IconButton(onClick = onShowChannels, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = onShowChannels, modifier = Modifier.size(44.dp)) {
                 AppIcon(
                     AppIcons.KeyboardArrowDown,
                     contentDescription = stringResource(Res.string.feed_all_channels),
@@ -245,7 +260,7 @@ private fun PaneHeader(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp).padding(start = 20.dp, end = 14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChannelTabsRow(
@@ -256,7 +271,7 @@ private fun PaneHeader(
                 onSelect = onSelect,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
-            IconButton(onClick = onShowChannels, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = onShowChannels, modifier = Modifier.size(44.dp)) {
                 AppIcon(
                     AppIcons.KeyboardArrowDown,
                     contentDescription = stringResource(Res.string.feed_all_channels),
@@ -310,6 +325,21 @@ private fun ChannelTab(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val textColor by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "channelTabText",
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.primary.copy(alpha = 0f),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "channelTabIndicatorColor",
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = if (selected) 22.dp else 0.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "channelTabIndicatorWidth",
+    )
     Box(
         modifier = Modifier
             .fillMaxHeight()
@@ -320,26 +350,20 @@ private fun ChannelTab(
             text = name,
             fontSize = fontSize,
             lineHeight = fontSize * 1.4f,
-            fontWeight = if (selected) FontWeight(660) else FontWeight(490),
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center).padding(bottom = 6.dp),
         )
-        if (selected) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .padding(top = 0.dp),
-            ) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(colors.primary, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
-                )
-            }
-        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 5.dp)
+                .width(indicatorWidth)
+                .height(3.dp)
+                .background(indicatorColor, AppShapeTokens.pill),
+        )
     }
 }
 
@@ -362,31 +386,20 @@ private fun ViewModeSwitch(
     buttonWidth: Dp,
     buttonHeight: Dp,
 ) {
-    Row(
-        modifier = Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.selectableGroup()) {
         FeedCardMode.entries.forEachIndexed { index, option ->
             val active = cardMode == option
-            val shape = if (active) {
-                RoundedCornerShape(21.dp)
-            } else if (index == 0) {
-                RoundedCornerShape(topStart = 21.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 21.dp)
-            } else {
-                RoundedCornerShape(topStart = 6.dp, topEnd = 21.dp, bottomEnd = 21.dp, bottomStart = 6.dp)
-            }
-            Surface(
+            SegmentedButton(
                 selected = active,
                 onClick = { if (!active) onToggleMode() },
-                shape = shape,
-                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(buttonWidth).height(buttonHeight).semantics { role = Role.Tab },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    ModeIcon(option, active)
-                }
-            }
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = FeedCardMode.entries.size),
+                modifier = Modifier
+                    .width(buttonWidth)
+                    .heightIn(min = buttonHeight.coerceAtLeast(40.dp)),
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                icon = {},
+                label = { ModeIcon(option, active) },
+            )
         }
     }
 }

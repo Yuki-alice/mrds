@@ -17,7 +17,7 @@ internal enum class FeedArrangement {
     /** 宽屏 · 封面网格（列数 = WindowLayout.feedGridColumns，1360dp 为 4 列）。 */
     WIDE_GRID,
 
-    /** 宽屏 · 单列长行（21sp 标题、200×119 封面）。 */
+    /** 宽屏 · 单列长行（紧凑 3:2 缩略图、标题下方统一 meta）。 */
     WIDE_LIST,
 
     /** 分栏 DUO · 584dp 左栏的双列封面网格。 */

@@ -20,6 +20,8 @@ internal data class FeedUiState(
     val isOffline: Boolean = false,
     val archivedCount: Int = 0,
     val blockingErrorMessage: String? = null,
+    val loadMoreErrorMessage: String? = null,
+    val readPostIds: Set<String> = emptySet(),
 ) : UiState
 
 internal sealed interface FeedUiAction : UiAction {

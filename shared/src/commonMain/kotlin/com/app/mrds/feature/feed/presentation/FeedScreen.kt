@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.PostSummary
@@ -114,7 +115,10 @@ internal fun FeedScreen(
             ) {
                 when {
                     state.isInitialLoading && state.items.isEmpty() -> {
-                        PostListSkeleton()
+                        PostListSkeleton(
+                            itemCount = if (layout.isGrid) layout.columns * 2 else 6,
+                            gridColumns = if (layout.isGrid) layout.columns else 1,
+                        )
                     }
                     state.blockingErrorMessage != null && state.items.isEmpty() -> {
                         if (state.isOffline) {
@@ -157,6 +161,8 @@ internal fun FeedScreen(
                             imageLoader = imageLoader,
                             hasNextPage = state.hasNextPage,
                             isLoadingMore = state.isLoadingMore,
+                            loadMoreErrorMessage = state.loadMoreErrorMessage,
+                            readPostIds = state.readPostIds,
                             onPostClick = { onAction(FeedUiAction.OpenPost(it)) },
                             onLoadNextPage = { onAction(FeedUiAction.LoadNextPage) },
                         )
@@ -242,6 +248,8 @@ private fun BoxScope.FeedGrid(
     imageLoader: ArticleImageLoader,
     hasNextPage: Boolean,
     isLoadingMore: Boolean,
+    loadMoreErrorMessage: String?,
+    readPostIds: Set<String>,
     onPostClick: (PostSummary) -> Unit,
     onLoadNextPage: () -> Unit,
 ) {
@@ -290,55 +298,69 @@ private fun BoxScope.FeedGrid(
             },
             contentType = { _, _ -> layout.arrangement },
         ) { index, post ->
+            val itemModifier = Modifier.animateItem()
+            val read = post.id in readPostIds
             when (layout.arrangement) {
                 FeedArrangement.PHONE_GRID -> PostGridTile(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    modifier = itemModifier,
                     style = if (index == 0 || metrics.columns == 1) PostTileStyle.PHONE_FEATURED else PostTileStyle.PHONE,
                     selected = post.id == selectedPostId,
+                    isRead = read,
                 )
                 FeedArrangement.WIDE_GRID -> PostGridTile(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    modifier = itemModifier,
                     style = PostTileStyle.WIDE,
                     selected = post.id == selectedPostId,
+                    isRead = read,
                 )
                 FeedArrangement.SPLIT_DUO -> PostGridTile(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    modifier = itemModifier,
                     style = PostTileStyle.DUO,
                     selected = post.id == selectedPostId,
+                    isRead = read,
                 )
                 FeedArrangement.WIDE_LIST -> PostListRow(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    modifier = itemModifier,
                     style = PostRowStyle.WIDE,
                     selected = post.id == selectedPostId,
                     showDivider = index < items.lastIndex,
+                    isRead = read,
                 )
                 FeedArrangement.PHONE_LIST -> PostListRow(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    modifier = itemModifier,
                     style = PostRowStyle.PHONE,
                     selected = post.id == selectedPostId,
                     showDivider = index < items.lastIndex,
+                    isRead = read,
                 )
                 FeedArrangement.SPLIT_COLUMN -> PostListRow(
                     post = post,
                     imageLoader = imageLoader,
                     onClick = { onPostClick(post) },
+                    modifier = itemModifier,
                     style = PostRowStyle.PANE,
                     selected = post.id == selectedPostId,
                     showDivider = index < items.lastIndex,
+                    isRead = read,
                 )
             }
         }
-        if (isLoadingMore || hasNextPage) {
+        if (isLoadingMore || hasNextPage || loadMoreErrorMessage != null) {
             item(
                 key = "__footer__",
                 contentType = "footer",
@@ -347,6 +369,7 @@ private fun BoxScope.FeedGrid(
                 LoadMoreFooter(
                     isLoadingMore = isLoadingMore,
                     hasNextPage = hasNextPage,
+                    loadMoreErrorMessage = loadMoreErrorMessage,
                     onLoadMore = onLoadNextPage,
                 )
             }
@@ -366,6 +389,7 @@ private fun BoxScope.FeedGrid(
 private fun LoadMoreFooter(
     isLoadingMore: Boolean,
     hasNextPage: Boolean,
+    loadMoreErrorMessage: String?,
     onLoadMore: () -> Unit,
 ) {
     Box(
@@ -374,10 +398,23 @@ private fun LoadMoreFooter(
             .padding(vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (isLoadingMore) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-        } else if (hasNextPage) {
-            TextButton(onClick = onLoadMore) {
+        when {
+            isLoadingMore -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            loadMoreErrorMessage != null -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = loadMoreErrorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onLoadMore) {
+                    Text("重试加载")
+                }
+            }
+            hasNextPage -> TextButton(onClick = onLoadMore) {
                 Text("加载更多")
             }
         }

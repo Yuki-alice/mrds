@@ -11,6 +11,7 @@ internal val feedModule = module {
             preferencesRepository = get(),
             networkDiagnosticsRepository = get(),
             downloadRepository = get(),
+            libraryRepository = get(),
         )
     }
 }

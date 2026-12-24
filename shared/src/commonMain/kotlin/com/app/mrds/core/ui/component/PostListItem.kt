@@ -1,163 +1,203 @@
 package com.app.mrds.core.ui.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.AppShapeTokens
+import com.app.mrds.core.ui.theme.ThemeExtras
+import com.app.mrds.core.ui.theme.feedFeaturedTitle
+import com.app.mrds.core.ui.theme.feedGridTitle
+import com.app.mrds.core.ui.theme.feedListTitle
+import com.app.mrds.core.ui.theme.feedMeta
+import com.app.mrds.core.ui.theme.feedWideListTitle
 
-/** 单列列表行的尺寸档位（数值取自 style.css 的 .long / .phone .list .row / .aside .row）。 */
+/** 信息流单列行版式；所有档位统一「标题 → 作者 · 时间 · 分类」的阅读顺序。 */
 internal enum class PostRowStyle {
-    /** 宽屏首页长行：21sp 标题、200×119 封面、19/10 内距。 */
     WIDE,
-
-    /** 宽屏搜索 / 频道页的长行：与 WIDE 同字号，但靠页面的 44dp 内距，自身左右 0。 */
     WIDE_PAGE,
-
-    /** 手机紧凑列表行：16.5sp 标题、108×78 缩略图、13/0 内距。 */
     PHONE,
-
-    /** 手机搜索 / 频道页的列表行：15/0 内距。 */
     PHONE_PAGE,
-
-    /** 分栏 COLUMN 左栏的紧凑行：16sp 标题、103×77 缩略图、20 左右内距、可选中。 */
     PANE,
 }
 
-/** 封面网格瓦片的尺寸档位（数值取自 style.css 的 .tile / .duo / .phone .tile）。 */
+/** 封面网格瓦片版式；封面比例统一 1.5（3:2）。 */
 internal enum class PostTileStyle {
-    /** 宽屏 4 列网格：1.75 封面、18sp 标题。 */
     WIDE,
-
-    /** DUO 分栏双列网格：1.63 封面、16.5sp 标题、选中描边 + 标题强调。 */
     DUO,
-
-    /** 手机网格首帖（跨两列）：1.78 封面、20sp 标题。 */
     PHONE_FEATURED,
-
-    /** 手机网格其余瓦片：1.51 封面、15sp 标题、隐藏分类。 */
     PHONE,
 }
 
-private data class PostRowSpec(
+internal data class PostRowSpec(
     val horizontalPadding: Dp,
+    val outerHorizontalPadding: Dp,
     val verticalPadding: Dp,
     val gap: Dp,
     val imageWidth: Dp,
     val imageHeight: Dp,
-    val imageRadius: Dp,
-    val titleSize: TextUnit,
-    val titleLineHeight: TextUnit,
-    val titleWeight: FontWeight,
     val titleMaxLines: Int,
-    val metaSize: TextUnit,
-    val metaGap: Dp,
-    val metaTop: Dp,
+    val shortDate: Boolean,
 )
 
-private fun PostRowStyle.spec(): PostRowSpec = when (this) {
+internal fun PostRowStyle.spec(): PostRowSpec = when (this) {
     PostRowStyle.WIDE -> PostRowSpec(
-        horizontalPadding = 10.dp, verticalPadding = 19.dp, gap = 25.dp,
-        imageWidth = 200.dp, imageHeight = 119.dp, imageRadius = 8.dp,
-        titleSize = 21.sp, titleLineHeight = 31.5.sp, titleWeight = FontWeight.SemiBold, titleMaxLines = 2,
-        metaSize = 13.sp, metaGap = 9.dp, metaTop = 8.dp,
+        horizontalPadding = 8.dp,
+        outerHorizontalPadding = 0.dp,
+        verticalPadding = 12.dp,
+        gap = 20.dp,
+        imageWidth = 160.dp,
+        imageHeight = 107.dp,
+        titleMaxLines = 2,
+        shortDate = false,
     )
     PostRowStyle.WIDE_PAGE -> PostRowStyle.WIDE.spec().copy(horizontalPadding = 0.dp)
     PostRowStyle.PHONE -> PostRowSpec(
-        horizontalPadding = 0.dp, verticalPadding = 13.dp, gap = 16.dp,
-        imageWidth = 108.dp, imageHeight = 78.dp, imageRadius = 6.dp,
-        titleSize = 16.5.sp, titleLineHeight = 24.75.sp, titleWeight = FontWeight.Medium, titleMaxLines = 2,
-        metaSize = 12.sp, metaGap = 7.dp, metaTop = 9.dp,
+        horizontalPadding = 0.dp,
+        outerHorizontalPadding = 0.dp,
+        verticalPadding = 12.dp,
+        gap = 14.dp,
+        imageWidth = 108.dp,
+        imageHeight = 72.dp,
+        titleMaxLines = 2,
+        shortDate = false,
     )
-    PostRowStyle.PHONE_PAGE -> PostRowStyle.PHONE.spec().copy(verticalPadding = 15.dp)
+    PostRowStyle.PHONE_PAGE -> PostRowStyle.PHONE.spec().copy(verticalPadding = 14.dp)
     PostRowStyle.PANE -> PostRowSpec(
-        horizontalPadding = 20.dp, verticalPadding = 16.dp, gap = 16.dp,
-        imageWidth = 103.dp, imageHeight = 77.dp, imageRadius = 6.dp,
-        titleSize = 16.sp, titleLineHeight = 24.sp, titleWeight = FontWeight.Medium, titleMaxLines = 2,
-        metaSize = 12.sp, metaGap = 7.dp, metaTop = 9.dp,
+        horizontalPadding = 12.dp,
+        outerHorizontalPadding = 8.dp,
+        verticalPadding = 10.dp,
+        gap = 14.dp,
+        imageWidth = 104.dp,
+        imageHeight = 70.dp,
+        titleMaxLines = 2,
+        shortDate = false,
     )
 }
 
-private data class PostTileSpec(
+internal data class PostTileSpec(
     val aspectRatio: Float,
-    val imageRadius: Dp,
-    val belowPadding: Dp,
-    val titleSize: TextUnit,
-    val titleLineHeight: TextUnit,
-    val titleWeight: FontWeight,
-    val titleLetterSpacing: TextUnit,
-    val metaSize: TextUnit,
-    val metaGap: Dp,
-    val metaTop: Dp,
+    val titleMaxLines: Int,
     val hideCategory: Boolean,
+    val shortDate: Boolean,
+    val belowPadding: Dp,
+    val contentPadding: Dp,
 )
 
-private fun PostTileStyle.spec(): PostTileSpec = when (this) {
-    PostTileStyle.WIDE -> PostTileSpec(
-        aspectRatio = 1.75f, imageRadius = 8.dp, belowPadding = 11.dp,
-        titleSize = 18.sp, titleLineHeight = 25.7.sp, titleWeight = FontWeight.Medium, titleLetterSpacing = 0.sp,
-        metaSize = 13.sp, metaGap = 9.dp, metaTop = 7.dp, hideCategory = false,
-    )
-    PostTileStyle.DUO -> PostTileSpec(
-        aspectRatio = 1.63f, imageRadius = 8.dp, belowPadding = 9.dp,
-        titleSize = 16.5.sp, titleLineHeight = 24.1.sp, titleWeight = FontWeight.Medium, titleLetterSpacing = 0.sp,
-        metaSize = 12.sp, metaGap = 7.dp, metaTop = 7.dp, hideCategory = false,
-    )
-    PostTileStyle.PHONE_FEATURED -> PostTileSpec(
-        aspectRatio = 1.78f, imageRadius = 8.dp, belowPadding = 10.dp,
-        titleSize = 20.sp, titleLineHeight = 29.6.sp, titleWeight = FontWeight.Medium, titleLetterSpacing = (-0.15).sp,
-        metaSize = 13.sp, metaGap = 7.dp, metaTop = 6.dp, hideCategory = false,
-    )
-    PostTileStyle.PHONE -> PostTileSpec(
-        aspectRatio = 1.51f, imageRadius = 6.dp, belowPadding = 7.dp,
-        titleSize = 15.sp, titleLineHeight = 22.2.sp, titleWeight = FontWeight.Medium, titleLetterSpacing = 0.sp,
-        metaSize = 12.sp, metaGap = 7.dp, metaTop = 5.dp, hideCategory = true,
-    )
+internal fun PostTileStyle.spec(): PostTileSpec = when (this) {
+    PostTileStyle.WIDE -> PostTileSpec(1.5f, 2, false, false, 10.dp, 8.dp)
+    PostTileStyle.DUO -> PostTileSpec(1.5f, 2, false, true, 9.dp, 8.dp)
+    PostTileStyle.PHONE_FEATURED -> PostTileSpec(1.5f, 3, false, false, 10.dp, 6.dp)
+    // 手机窄双列隐藏分类，给 3 行标题留出真实空间（对齐 39 字中位标题）。
+    PostTileStyle.PHONE -> PostTileSpec(1.5f, 3, true, true, 8.dp, 6.dp)
 }
 
-/**
- * 单列列表项（去卡片化）：没有圆角底、没有成组卡片，靠留白 + 1px outlineVariant 细线分层。
- * 无摘要、无时长、无 HOT 徽章 —— PostSummary 没有这些字段。
- */
+private val cardIsoDate = Regex("""^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$""")
+private val cardCnDate = Regex("""(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日.*""")
+
+/** Compact card date label: ISO timestamps become yyyy-MM-dd; relative labels like "今天" stay as-is. */
+internal fun formatCardTimeLabel(raw: String?): String? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    cardIsoDate.matchEntire(text)?.let { return it.groupValues[1] }
+    cardCnDate.matchEntire(text)?.let {
+        val (y, m, d) = it.destructured
+        return "$y-${m.padStart(2, '0')}-${d.padStart(2, '0')}"
+    }
+    return text
+}
+
+/** Shorter MM-dd form for narrow phone/DUO tiles so author and category stay readable. */
+internal fun formatCompactCardTimeLabel(raw: String?): String? {
+    val full = formatCardTimeLabel(raw) ?: return null
+    return if (Regex("""^\d{4}-(\d{2}-\d{2})$""").matches(full)) full.drop(5) else full
+}
+
+private fun primaryCategoryLabel(post: PostSummary): String? =
+    post.categories.firstOrNull { it.isNotBlank() && it != "每日大赛" }
+        ?: post.categories.firstOrNull { it.isNotBlank() }
+
+/** 统一顺序的 meta 片段：作者 → 时间 → 分类，空字段自然省略。 */
+internal fun postMetaSegments(
+    post: PostSummary,
+    hideCategory: Boolean = false,
+    shortDate: Boolean = false,
+): List<String> {
+    val author = post.author?.trim()?.takeIf { it.isNotEmpty() }
+    val time = if (shortDate) {
+        formatCompactCardTimeLabel(post.publishedLabel)
+    } else {
+        formatCardTimeLabel(post.publishedLabel)
+    }
+    val category = if (hideCategory) null else primaryCategoryLabel(post)
+    return listOfNotNull(author, time, category)
+}
+
+/** 单个 AnnotatedString 构造器：无 Row 双间距与 weight 平分挤压；分类用 primary 着色。 */
+internal fun postMetaAnnotatedString(
+    post: PostSummary,
+    hideCategory: Boolean,
+    shortDate: Boolean,
+    primaryColor: Color,
+    baseColor: Color,
+): AnnotatedString? {
+    val segments = postMetaSegments(post, hideCategory, shortDate)
+    if (segments.isEmpty()) return null
+    val hasCategory = !hideCategory && primaryCategoryLabel(post) != null
+    return buildAnnotatedString {
+        segments.forEachIndexed { index, segment ->
+            if (index > 0) append(" · ")
+            if (hasCategory && index == segments.lastIndex) {
+                withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.Medium)) { append(segment) }
+            } else {
+                withStyle(SpanStyle(color = baseColor)) { append(segment) }
+            }
+        }
+    }
+}
+
+/** 去卡片化的内容条目；选中统一走 AppShapeTokens.selectedContainer 圆角 tonal 衬底。 */
 @Composable
 internal fun PostListRow(
     post: PostSummary,
@@ -167,62 +207,82 @@ internal fun PostListRow(
     style: PostRowStyle = PostRowStyle.WIDE,
     selected: Boolean = false,
     showDivider: Boolean = true,
+    isRead: Boolean = false,
 ) {
     val spec = style.spec()
     val colors = MaterialTheme.colorScheme
-    val paneSelected = selected && style == PostRowStyle.PANE
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+
+    val targetContainer = when {
+        selected -> colors.primaryContainer.copy(alpha = 0.55f)
+        hovered || pressed -> colors.surfaceContainerLow
+        else -> Color.Transparent
+    }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "postRowContainer",
+    )
+    val coverRadius by animateDpAsState(
+        targetValue = if (pressed) 6.dp else 8.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "postRowCoverRadius",
+    )
+
     Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth()) {
-            if (paneSelected) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .background(colors.primaryContainer.copy(alpha = 0.5f)),
-                )
-            }
+        Surface(
+            selected = selected,
+            onClick = onClick,
+            shape = AppShapeTokens.selectedContainer,
+            color = containerColor,
+            contentColor = colors.onSurface,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spec.outerHorizontalPadding)
+                .then(if (isRead) Modifier.semantics { stateDescription = "已读" } else Modifier),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onClick)
-                    .semantics { this.selected = selected }
                     .padding(horizontal = spec.horizontalPadding, vertical = spec.verticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(spec.gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    if (style == PostRowStyle.WIDE || style == PostRowStyle.WIDE_PAGE) {
-                        PostMeta(
-                            post = post,
-                            fontSize = spec.metaSize,
-                            gap = spec.metaGap,
-                            hideCategory = false,
-                            modifier = Modifier.padding(bottom = spec.metaTop),
-                        )
-                        Text(
-                            text = post.title,
-                            fontSize = spec.titleSize,
-                            lineHeight = spec.titleLineHeight,
-                            fontWeight = spec.titleWeight,
-                            color = if (paneSelected) colors.primary else colors.onSurface,
-                            maxLines = spec.titleMaxLines,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Text(
-                            text = post.title,
-                            fontSize = spec.titleSize,
-                            lineHeight = spec.titleLineHeight,
-                            fontWeight = spec.titleWeight,
-                            color = if (paneSelected) colors.primary else colors.onSurface,
-                            maxLines = spec.titleMaxLines,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        PostMeta(
-                            post = post,
-                            fontSize = spec.metaSize,
-                            gap = spec.metaGap,
-                            hideCategory = false,
-                            modifier = Modifier.padding(top = spec.metaTop),
+                Column(Modifier.weight(1f)) {
+                    val baseTitleStyle = MaterialTheme.typography.let { typography ->
+                        if (style == PostRowStyle.WIDE || style == PostRowStyle.WIDE_PAGE) {
+                            typography.feedWideListTitle
+                        } else {
+                            typography.feedListTitle
+                        }
+                    }
+                    Text(
+                        text = post.title,
+                        style = if (selected) baseTitleStyle.copy(fontWeight = FontWeight.SemiBold) else baseTitleStyle,
+                        color = when {
+                            selected -> colors.primary
+                            isRead -> colors.onSurfaceVariant
+                            else -> colors.onSurface
+                        },
+                        maxLines = spec.titleMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val metaText = postMetaAnnotatedString(
+                        post = post,
+                        hideCategory = false,
+                        shortDate = spec.shortDate,
+                        primaryColor = colors.primary,
+                        baseColor = colors.onSurfaceVariant,
+                    )
+                    if (metaText != null || post.hot) {
+                        Spacer(Modifier.height(7.dp))
+                        PostMetaLine(
+                            metaText = metaText,
+                            hot = post.hot,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -232,32 +292,21 @@ internal fun PostListRow(
                         imageLoader = imageLoader,
                         modifier = Modifier
                             .size(width = spec.imageWidth, height = spec.imageHeight)
-                            .clip(RoundedCornerShape(spec.imageRadius)),
-                    )
-                }
-            }
-            if (paneSelected) {
-                Box(Modifier.matchParentSize()) {
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterStart)
-                            .width(4.dp)
-                            .fillMaxHeight(0.72f)
-                            .background(
-                                colors.primary,
-                                RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp),
-                            ),
+                            .clip(RoundedCornerShape(coverRadius)),
                     )
                 }
             }
         }
-        if (showDivider && !paneSelected) {
-            HorizontalDivider(thickness = 1.dp, color = colors.outlineVariant)
+        if (showDivider && !selected) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = spec.outerHorizontalPadding + spec.horizontalPadding),
+                thickness = 1.dp,
+                color = colors.outlineVariant,
+            )
         }
     }
 }
 
-/** 封面网格瓦片（去卡片化）：封面 + 标题 + 元信息，没有底色圆角卡。 */
 @Composable
 internal fun PostGridTile(
     post: PostSummary,
@@ -266,129 +315,125 @@ internal fun PostGridTile(
     modifier: Modifier = Modifier,
     style: PostTileStyle = PostTileStyle.WIDE,
     selected: Boolean = false,
+    isRead: Boolean = false,
 ) {
     val spec = style.spec()
     val colors = MaterialTheme.colorScheme
-    val highlighted = selected && style == PostTileStyle.DUO
-    val coverModifier = Modifier
-        .fillMaxWidth()
-        .aspectRatio(spec.aspectRatio)
-        .then(
-            if (highlighted) {
-                Modifier.drawWithContent {
-                    drawContent()
-                    val gap = 2.dp.toPx()
-                    drawRoundRect(
-                        color = colors.primary,
-                        topLeft = Offset(-gap, -gap),
-                        size = Size(size.width + gap * 2, size.height + gap * 2),
-                        cornerRadius = CornerRadius(spec.imageRadius.toPx() + gap),
-                        style = Stroke(width = 3.dp.toPx()),
-                    )
-                }
-            } else {
-                Modifier
-            },
-        )
-        .clip(RoundedCornerShape(spec.imageRadius))
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
 
-    Column(
+    val targetContainer = when {
+        selected -> colors.primaryContainer.copy(alpha = 0.55f)
+        hovered || pressed -> colors.surfaceContainerLow
+        else -> Color.Transparent
+    }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "postTileContainer",
+    )
+    val coverRadius by animateDpAsState(
+        targetValue = if (pressed) 6.dp else 8.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "postTileCoverRadius",
+    )
+
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = AppShapeTokens.selectedContainer,
+        color = containerColor,
+        contentColor = colors.onSurface,
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .semantics { this.selected = selected },
+            .then(if (isRead) Modifier.semantics { stateDescription = "已读" } else Modifier),
     ) {
-        PostCoverThumbnail(
-            coverUrl = post.coverUrl,
-            imageLoader = imageLoader,
-            previewSize = 960,
-            modifier = coverModifier,
-        )
-        Spacer(Modifier.height(spec.belowPadding))
-        Text(
-            text = post.title,
-            fontSize = spec.titleSize,
-            lineHeight = spec.titleLineHeight,
-            fontWeight = if (highlighted) FontWeight.Bold else spec.titleWeight,
-            letterSpacing = spec.titleLetterSpacing,
-            color = if (highlighted) colors.primary else colors.onSurface,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        PostMeta(
-            post = post,
-            fontSize = spec.metaSize,
-            gap = spec.metaGap,
-            hideCategory = spec.hideCategory,
-            modifier = Modifier.padding(top = spec.metaTop),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spec.contentPadding),
+        ) {
+            PostCoverThumbnail(
+                coverUrl = post.coverUrl,
+                imageLoader = imageLoader,
+                previewSize = 960,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(spec.aspectRatio)
+                    .clip(RoundedCornerShape(coverRadius)),
+            )
+            Spacer(Modifier.height(spec.belowPadding))
+            val baseTitleStyle = when (style) {
+                PostTileStyle.PHONE_FEATURED -> MaterialTheme.typography.feedFeaturedTitle
+                else -> MaterialTheme.typography.feedGridTitle
+            }
+            Text(
+                text = post.title,
+                style = if (selected) baseTitleStyle.copy(fontWeight = FontWeight.SemiBold) else baseTitleStyle,
+                color = when {
+                    selected -> colors.primary
+                    isRead -> colors.onSurfaceVariant
+                    else -> colors.onSurface
+                },
+                maxLines = spec.titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val metaText = postMetaAnnotatedString(
+                post = post,
+                hideCategory = spec.hideCategory,
+                shortDate = spec.shortDate,
+                primaryColor = colors.primary,
+                baseColor = colors.onSurfaceVariant,
+            )
+            if (metaText != null || post.hot) {
+                Spacer(Modifier.height(6.dp))
+                PostMetaLine(
+                    metaText = metaText,
+                    hot = post.hot,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun PostMeta(
-    post: PostSummary,
-    fontSize: TextUnit,
-    gap: Dp,
-    hideCategory: Boolean,
+private fun PostMetaLine(
+    metaText: AnnotatedString?,
+    hot: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val category = if (hideCategory) null else post.categories.firstOrNull { it.isNotBlank() }
-    val author = post.author?.takeIf { it.isNotBlank() }
-    val time = post.publishedLabel?.takeIf { it.isNotBlank() }
-    if (category == null && author == null && time == null) return
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        if (category != null) {
-            Text(
-                text = category,
-                fontSize = fontSize,
-                lineHeight = fontSize * 1.3f,
-                fontWeight = FontWeight.Medium,
-                color = colors.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            MetaDot()
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (hot) {
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = ThemeExtras.semantic.hotBadgeContainer,
+                contentColor = ThemeExtras.semantic.hotBadgeContent,
+            ) {
+                Text(
+                    text = "HOT",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+            if (metaText != null) Spacer(Modifier.width(6.dp))
         }
-        if (author != null) {
+        if (metaText != null) {
             Text(
-                text = author,
-                fontSize = fontSize,
-                lineHeight = fontSize * 1.3f,
-                color = colors.onSurfaceVariant,
+                text = metaText,
+                style = MaterialTheme.typography.feedMeta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-            if (time != null) MetaDot()
-        }
-        if (time != null) {
-            Text(
-                text = time,
-                fontSize = fontSize,
-                lineHeight = fontSize * 1.3f,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
 }
 
-@Composable
-private fun MetaDot() {
-    Box(
-        Modifier
-            .size(3.dp)
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape),
-    )
-}
-
-// ── 兼容旧调用方（profile 等模块仍用旧名） ──────────────────────────────
+// ── 兼容旧调用方（保持默认参数签名不变） ──────────────────────────────
 
 @Composable
 internal fun CompactPostRow(

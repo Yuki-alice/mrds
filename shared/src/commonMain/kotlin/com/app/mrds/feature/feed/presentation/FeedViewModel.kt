@@ -3,6 +3,7 @@ package com.app.mrds.feature.feed.presentation
 import androidx.lifecycle.viewModelScope
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.DownloadRepository
+import com.app.mrds.core.domain.LibraryRepository
 import com.app.mrds.core.domain.NetworkDiagnosticsRepository
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.FeedCardMode
@@ -19,6 +20,7 @@ internal class FeedViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val networkDiagnosticsRepository: NetworkDiagnosticsRepository,
     private val downloadRepository: DownloadRepository,
+    private val libraryRepository: LibraryRepository? = null,
 ) : BaseViewModel<FeedUiAction, FeedUiState, FeedUiEffect>(FeedUiState()) {
 
     private var loadJob: Job? = null
@@ -47,6 +49,17 @@ internal class FeedViewModel(
         viewModelScope.launch {
             downloadRepository.getArchivesStream().collect { archives ->
                 updateState { copy(archivedCount = archives.size) }
+            }
+        }
+        val library = libraryRepository
+        if (library != null) {
+            viewModelScope.launch {
+                library.getHistoryStream().collect { history ->
+                    val ids = history.mapTo(HashSet()) { it.postId }
+                    if (currentState.readPostIds != ids) {
+                        updateState { copy(readPostIds = ids) }
+                    }
+                }
             }
         }
         loadFirst(null, force = false)
@@ -95,6 +108,7 @@ internal class FeedViewModel(
                     isRefreshing = false,
                     isLoadingMore = false,
                     blockingErrorMessage = null,
+                    loadMoreErrorMessage = null,
                 )
             }
             return
@@ -110,6 +124,7 @@ internal class FeedViewModel(
                 isRefreshing = force,
                 isLoadingMore = false,
                 blockingErrorMessage = null,
+                loadMoreErrorMessage = null,
             )
         }
         loadJob = launchGuarded(
@@ -156,11 +171,17 @@ internal class FeedViewModel(
         }
         val nextPage = snapshot.currentPage + 1
         val slug = snapshot.selectedCategorySlug
-        updateState { copy(isLoadingMore = true) }
+        updateState { copy(isLoadingMore = true, loadMoreErrorMessage = null) }
         loadJob = launchGuarded(
             onError = { error ->
-                updateState { copy(isLoadingMore = false) }
-                emitError(error)
+                if (currentState.selectedCategorySlug == slug) {
+                    updateState {
+                        copy(
+                            isLoadingMore = false,
+                            loadMoreErrorMessage = error.toUserMessage(),
+                        )
+                    }
+                }
             },
         ) {
             val page = fetchPage(slug, page = nextPage)
@@ -173,6 +194,7 @@ internal class FeedViewModel(
                         currentPage = page.pagination.current ?: nextPage,
                         hasNextPage = page.pagination.nextUrl != null,
                         isLoadingMore = false,
+                        loadMoreErrorMessage = null,
                     )
                 }
             } else {
