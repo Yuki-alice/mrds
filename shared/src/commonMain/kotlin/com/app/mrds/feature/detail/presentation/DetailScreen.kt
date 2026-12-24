@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -75,7 +76,7 @@ import com.app.mrds.core.ui.component.media.formatDurationMs
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
-import com.app.mrds.core.ui.theme.tintColorSchemeForCover
+import com.app.mrds.core.ui.theme.rememberCoverChromeScheme
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -129,223 +130,219 @@ internal fun DetailScreen(
     }
     val baseScheme = MaterialTheme.colorScheme
     val isDark = baseScheme.background.luminance() < 0.5f
-    val coverTintSeed = state.initialCoverUrl
+    val coverUrlForChrome = state.initialCoverUrl
         ?: state.detail?.blocks?.filterIsInstance<PostBlock.Image>()?.firstOrNull()?.url
-        ?: state.postId
-    val detailScheme = remember(baseScheme, coverTintSeed, isDark, state.detailCoverDynamicColor) {
-        tintColorSchemeForCover(
-            base = baseScheme,
-            seedKey = coverTintSeed,
-            isDark = isDark,
-            enabled = state.detailCoverDynamicColor,
+    val coverChromeScheme = rememberCoverChromeScheme(
+        loader = imageLoader,
+        coverUrl = coverUrlForChrome,
+        enabled = state.detailCoverDynamicColor,
+        isDark = isDark,
+    )
+
+    val commentState = rememberLazyListState()
+    val blocks = state.detail?.blocks.orEmpty()
+    val activeVideoSession = state.activeVideo
+    val playerSessionActive = activeVideoSession != null
+    // Never construct mpv synchronously before native libraries finish loading on Dispatchers.IO.
+    val videoRuntimeReady by produceState(MediaRuntimePrewarmer.isReady, playerSessionActive) {
+        if (!playerSessionActive) {
+            value = MediaRuntimePrewarmer.isReady
+            return@produceState
+        }
+        if (!value) {
+            MediaRuntimePrewarmer.warmUp()
+            value = MediaRuntimePrewarmer.isReady
+        }
+    }
+    val videoPlayer = if (playerSessionActive && videoRuntimeReady) rememberMediampPlayer() else null
+    if (videoPlayer != null) {
+        DetailVideoPlaybackHost(state = state, player = videoPlayer, onAction = onAction)
+    }
+    // Track block and in-block offset so the reading anchor restores the saved position.
+    LaunchedEffect(state.postId, blocks.size) {
+        if (blocks.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val itemSize = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+            val fraction = if (itemSize > 0) {
+                listState.firstVisibleItemScrollOffset.toFloat() / itemSize
+            } else {
+                0f
+            }
+            listState.firstVisibleItemIndex to fraction.coerceIn(0f, 1f)
+        }
+            .distinctUntilChanged()
+            .debounce(600)
+            .collect { (visibleIdx, fraction) ->
+                val blockIdx = visibleIdx - 1
+                val block = blocks.getOrNull(blockIdx) ?: return@collect
+                onAction(DetailUiAction.SaveReadingAnchor(block.blockId, fraction))
+            }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = ReaderToolbarClearance)) },
+    ) { innerPadding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
+            val compact = windowLayout.isCompactWidth
+            val focus = state.isImmersiveFullscreen
+            val available = maxWidth
+
+            // 评论：优先右栏 438dp（无分栏 / 已退出分栏的宽屏）；放不下时退到底部面板。
+            val sideComments = state.commentsOpen && !compact &&
+                available >= DetailCommentsSideWidth + DetailCommentsMinArticleWidth
+            // 打开讨论栏后正文窗格只剩剩余宽度，行宽与留白必须按它重算，否则会被居中压窄。
+            val articleWidth = if (sideComments) available - DetailCommentsSideWidth - 1.dp else available
+
+            // 正文栏与图片适度外扩：宽屏图比文字两侧各宽 28dp，专注图外扩 72dp。
+            val maxColumn = state.maxLineWidthDp.dp.coerceIn(560.dp, 720.dp)
+            val textSide: Dp = when {
+                focus && compact -> 21.dp
+                focus -> ((articleWidth - DetailFocusCopyWidth) / 2).coerceAtLeast(20.dp)
+                compact -> 20.dp
+                else -> maxOf(38.dp, (articleWidth - maxColumn) / 2)
+            }
+            val imageSide: Dp = when {
+                compact -> 0.dp
+                focus -> (textSide - DetailFocusFigureBleed).coerceAtLeast(0.dp)
+                else -> (textSide - 28.dp).coerceAtLeast(20.dp)
+            }
+
+            // 分栏时详情窗格只有所剩宽度。打开评论要收起左侧列表，否则会挤成三栏：
+            // DetailRoute 通过 onCommentsOpenChanged 通知 AppNavigation 收起分栏（导航轨仍保留）。
+            val inSplitPane = windowLayout.supportsTwoPaneDetail &&
+                available < windowLayout.contentWidthDp.dp - 16.dp
+            val pendingSplitCollapse = inSplitPane && state.commentsOpen
+            val showBottomSheet = state.commentsOpen && !sideComments && !pendingSplitCollapse
+
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when {
+                        state.isLoading && state.detail == null -> PostListSkeleton()
+                        state.blockingErrorMessage != null && state.detail == null -> {
+                            ErrorState(
+                                message = state.blockingErrorMessage,
+                                onRetry = { onAction(DetailUiAction.Reload) },
+                            )
+                        }
+                        state.detail != null -> {
+                            DetailArticlePane(
+                                state = state,
+                                listState = listState,
+                                detail = state.detail,
+                                blocks = blocks,
+                                compact = compact,
+                                focus = focus,
+                                textSide = textSide,
+                                imageSide = imageSide,
+                                videoPlayer = videoPlayer,
+                                imageLoader = imageLoader,
+                                selectVideoUrl = selectVideoUrl,
+                                onAction = onAction,
+                                modifier = Modifier.fillMaxSize(),
+                                onOpenPost = onOpenPost,
+                                coverChromeScheme = coverChromeScheme,
+                            )
+                        }
+                    }
+                }
+                if (sideComments) {
+                    VerticalDivider(color = ThemeExtras.semantic.hairlineDivider)
+                    CommentsPane(
+                        listState = commentState,
+                        comments = state.comments,
+                        isLoading = state.isCommentsLoading,
+                        postAuthor = state.detail?.author,
+                        isCompact = false,
+                        onClose = { onAction(DetailUiAction.CloseComments) },
+                        modifier = Modifier.width(DetailCommentsSideWidth).fillMaxHeight(),
+                    )
+                }
+            }
+
+            if (showBottomSheet) {
+                ModalBottomSheet(
+                    onDismissRequest = { onAction(DetailUiAction.CloseComments) },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    dragHandle = { DetailCommentsDragHandle() },
+                ) {
+                    CommentsPane(
+                        listState = commentState,
+                        comments = state.comments,
+                        isLoading = state.isCommentsLoading,
+                        postAuthor = state.detail?.author,
+                        isCompact = true,
+                        onClose = { onAction(DetailUiAction.CloseComments) },
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.74f),
+                    )
+                }
+            }
+        }
+    }
+
+    val lightboxUrl = state.lightboxImageUrl
+    if (lightboxUrl != null) {
+        val images = blocks.filterIsInstance<PostBlock.Image>()
+        val lightboxIndex = images.indexOfFirst { it.url == lightboxUrl }
+        val galleryImages = images.map { image ->
+            val alt = image.alt.ifBlank { null }
+            state.localImagePaths[image.mediaId]?.let { GalleryImage.Local(it, alt) }
+                ?: GalleryImage.Remote(image.url, alt)
+        }
+        Dialog(
+            onDismissRequest = { onAction(DetailUiAction.DismissLightbox) },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            MediaGalleryViewer(
+                images = galleryImages,
+                initialIndex = lightboxIndex,
+                imageLoader = imageLoader,
+                onClose = { onAction(DetailUiAction.DismissLightbox) },
+                onDownload = { index ->
+                    images.getOrNull(index)?.let { onAction(DetailUiAction.DownloadImage(it.mediaId)) }
+                },
+                doubleTapScale = state.tallImageDoubleTapScale,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    val prompt = state.resumePrompt
+    if (prompt != null) {
+        AlertDialog(
+            onDismissRequest = { onAction(DetailUiAction.DismissResumePrompt) },
+            title = { Text("继续上次播放进度？") },
+            text = { Text("检测到上次播放到 ${formatDurationMs(prompt.savedPositionMs)}") },
+            confirmButton = {
+                Button(onClick = { onAction(DetailUiAction.ConfirmResumeVideo) }) {
+                    Text("继续播放")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction(DetailUiAction.RestartVideoFromPrompt) }) {
+                    Text("从头播放")
+                }
+            },
         )
     }
 
-    MaterialTheme(colorScheme = detailScheme) {
-        val commentState = rememberLazyListState()
-        val blocks = state.detail?.blocks.orEmpty()
-        val activeVideoSession = state.activeVideo
-        val playerSessionActive = activeVideoSession != null
-        // Never construct mpv synchronously before native libraries finish loading on Dispatchers.IO.
-        val videoRuntimeReady by produceState(MediaRuntimePrewarmer.isReady, playerSessionActive) {
-            if (!playerSessionActive) {
-                value = MediaRuntimePrewarmer.isReady
-                return@produceState
-            }
-            if (!value) {
-                MediaRuntimePrewarmer.warmUp()
-                value = MediaRuntimePrewarmer.isReady
-            }
-        }
-        val videoPlayer = if (playerSessionActive && videoRuntimeReady) rememberMediampPlayer() else null
-        if (videoPlayer != null) {
-            DetailVideoPlaybackHost(state = state, player = videoPlayer, onAction = onAction)
-        }
-        // Track block and in-block offset so the reading anchor restores the saved position.
-        LaunchedEffect(state.postId, blocks.size) {
-            if (blocks.isEmpty()) return@LaunchedEffect
-            snapshotFlow {
-                val itemSize = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
-                val fraction = if (itemSize > 0) {
-                    listState.firstVisibleItemScrollOffset.toFloat() / itemSize
-                } else {
-                    0f
-                }
-                listState.firstVisibleItemIndex to fraction.coerceIn(0f, 1f)
-            }
-                .distinctUntilChanged()
-                .debounce(600)
-                .collect { (visibleIdx, fraction) ->
-                    val blockIdx = visibleIdx - 1
-                    val block = blocks.getOrNull(blockIdx) ?: return@collect
-                    onAction(DetailUiAction.SaveReadingAnchor(block.blockId, fraction))
-                }
-        }
-
-        Scaffold(
-            modifier = modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = ReaderToolbarClearance)) },
-        ) { innerPadding ->
-            BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
-                val compact = windowLayout.isCompactWidth
-                val focus = state.isImmersiveFullscreen
-                val available = maxWidth
-
-                // 评论：优先右栏 438dp（无分栏 / 已退出分栏的宽屏）；放不下时退到底部面板。
-                val sideComments = state.commentsOpen && !compact &&
-                    available >= DetailCommentsSideWidth + DetailCommentsMinArticleWidth
-                // 打开讨论栏后正文窗格只剩剩余宽度，行宽与留白必须按它重算，否则会被居中压窄。
-                val articleWidth = if (sideComments) available - DetailCommentsSideWidth - 1.dp else available
-
-                // 正文栏与图片适度外扩：宽屏图比文字两侧各宽 28dp，专注图外扩 72dp。
-                val maxColumn = state.maxLineWidthDp.dp.coerceIn(560.dp, 720.dp)
-                val textSide: Dp = when {
-                    focus && compact -> 21.dp
-                    focus -> ((articleWidth - DetailFocusCopyWidth) / 2).coerceAtLeast(20.dp)
-                    compact -> 20.dp
-                    else -> maxOf(38.dp, (articleWidth - maxColumn) / 2)
-                }
-                val imageSide: Dp = when {
-                    compact -> 0.dp
-                    focus -> (textSide - DetailFocusFigureBleed).coerceAtLeast(0.dp)
-                    else -> (textSide - 28.dp).coerceAtLeast(20.dp)
-                }
-
-                // 分栏时详情窗格只有所剩宽度。打开评论要收起左侧列表，否则会挤成三栏：
-                // DetailRoute 通过 onCommentsOpenChanged 通知 AppNavigation 收起分栏（导航轨仍保留）。
-                val inSplitPane = windowLayout.supportsTwoPaneDetail &&
-                    available < windowLayout.contentWidthDp.dp - 16.dp
-                val pendingSplitCollapse = inSplitPane && state.commentsOpen
-                val showBottomSheet = state.commentsOpen && !sideComments && !pendingSplitCollapse
-
-                Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        when {
-                            state.isLoading && state.detail == null -> PostListSkeleton()
-                            state.blockingErrorMessage != null && state.detail == null -> {
-                                ErrorState(
-                                    message = state.blockingErrorMessage,
-                                    onRetry = { onAction(DetailUiAction.Reload) },
-                                )
-                            }
-                            state.detail != null -> {
-                                DetailArticlePane(
-                                    state = state,
-                                    listState = listState,
-                                    detail = state.detail,
-                                    blocks = blocks,
-                                    compact = compact,
-                                    focus = focus,
-                                    textSide = textSide,
-                                    imageSide = imageSide,
-                                    videoPlayer = videoPlayer,
-                                    imageLoader = imageLoader,
-                                    selectVideoUrl = selectVideoUrl,
-                                    onAction = onAction,
-                                    modifier = Modifier.fillMaxSize(),
-                                    onOpenPost = onOpenPost,
-                                )
-                            }
-                        }
-                    }
-                    if (sideComments) {
-                        VerticalDivider(color = ThemeExtras.semantic.hairlineDivider)
-                        CommentsPane(
-                            listState = commentState,
-                            comments = state.comments,
-                            isLoading = state.isCommentsLoading,
-                            postAuthor = state.detail?.author,
-                            isCompact = false,
-                            onClose = { onAction(DetailUiAction.CloseComments) },
-                            modifier = Modifier.width(DetailCommentsSideWidth).fillMaxHeight(),
-                        )
-                    }
-                }
-
-                if (showBottomSheet) {
-                    ModalBottomSheet(
-                        onDismissRequest = { onAction(DetailUiAction.CloseComments) },
-                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                        containerColor = MaterialTheme.colorScheme.background,
-                        dragHandle = { DetailCommentsDragHandle() },
-                    ) {
-                        CommentsPane(
-                            listState = commentState,
-                            comments = state.comments,
-                            isLoading = state.isCommentsLoading,
-                            postAuthor = state.detail?.author,
-                            isCompact = true,
-                            onClose = { onAction(DetailUiAction.CloseComments) },
-                            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.74f),
-                        )
-                    }
-                }
-            }
-        }
-
-        val lightboxUrl = state.lightboxImageUrl
-        if (lightboxUrl != null) {
-            val images = blocks.filterIsInstance<PostBlock.Image>()
-            val lightboxIndex = images.indexOfFirst { it.url == lightboxUrl }
-            val galleryImages = images.map { image ->
-                val alt = image.alt.ifBlank { null }
-                state.localImagePaths[image.mediaId]?.let { GalleryImage.Local(it, alt) }
-                    ?: GalleryImage.Remote(image.url, alt)
-            }
-            Dialog(
-                onDismissRequest = { onAction(DetailUiAction.DismissLightbox) },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                MediaGalleryViewer(
-                    images = galleryImages,
-                    initialIndex = lightboxIndex,
-                    imageLoader = imageLoader,
-                    onClose = { onAction(DetailUiAction.DismissLightbox) },
-                    onDownload = { index ->
-                        images.getOrNull(index)?.let { onAction(DetailUiAction.DownloadImage(it.mediaId)) }
-                    },
-                    doubleTapScale = state.tallImageDoubleTapScale,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        val prompt = state.resumePrompt
-        if (prompt != null) {
-            AlertDialog(
-                onDismissRequest = { onAction(DetailUiAction.DismissResumePrompt) },
-                title = { Text("继续上次播放进度？") },
-                text = { Text("检测到上次播放到 ${formatDurationMs(prompt.savedPositionMs)}") },
-                confirmButton = {
-                    Button(onClick = { onAction(DetailUiAction.ConfirmResumeVideo) }) {
-                        Text("继续播放")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { onAction(DetailUiAction.RestartVideoFromPrompt) }) {
-                        Text("从头播放")
-                    }
-                },
-            )
-        }
-
-        val activeVideo = state.activeVideo
-        if (activeVideo != null && state.videoFullscreen && videoPlayer != null) {
-            VideoPlayerFullscreenDialog(
-                player = videoPlayer,
-                title = state.detail?.title ?: state.initialTitle,
-                downloadTask = state.postTasks.videoDownloadTask(activeVideo.mediaId),
-                onExitFullscreen = { onAction(DetailUiAction.ToggleVideoFullscreen) },
-                onDownload = { onAction(DetailUiAction.DownloadVideo(activeVideo.mediaId)) },
-                onRetry = { onAction(DetailUiAction.RetryVideo) },
-                onClose = { onAction(DetailUiAction.CloseVideoPlayer) },
-                onSaveCheckpoint = { pos, playing ->
-                    onAction(DetailUiAction.SaveVideoCheckpoint(activeVideo.mediaId, pos, playing))
-                },
-            )
-        }
+    val activeVideo = state.activeVideo
+    if (activeVideo != null && state.videoFullscreen && videoPlayer != null) {
+        VideoPlayerFullscreenDialog(
+            player = videoPlayer,
+            title = state.detail?.title ?: state.initialTitle,
+            downloadTask = state.postTasks.videoDownloadTask(activeVideo.mediaId),
+            onExitFullscreen = { onAction(DetailUiAction.ToggleVideoFullscreen) },
+            onDownload = { onAction(DetailUiAction.DownloadVideo(activeVideo.mediaId)) },
+            onRetry = { onAction(DetailUiAction.RetryVideo) },
+            onClose = { onAction(DetailUiAction.CloseVideoPlayer) },
+            onSaveCheckpoint = { pos, playing ->
+                onAction(DetailUiAction.SaveVideoCheckpoint(activeVideo.mediaId, pos, playing))
+            },
+        )
     }
 }
 
@@ -369,6 +366,7 @@ private fun DetailArticlePane(
     onAction: (DetailUiAction) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPost: ((postId: String) -> Unit)? = null,
+    coverChromeScheme: ColorScheme = MaterialTheme.colorScheme,
 ) {
     val scope = rememberCoroutineScope()
     val firstImageBlockId = remember(blocks) {
@@ -429,19 +427,21 @@ private fun DetailArticlePane(
             )
         }
         if (!focus) {
-            DetailReadBar(
-                state = state,
-                isCompact = compact,
-                isFocus = false,
-                deep = deep,
-                showCommentAction = false,
-                onAction = onAction,
-                contentPadding = if (compact) {
-                    PaddingValues(start = 20.dp, end = 8.dp)
-                } else {
-                    PaddingValues(horizontal = textSide)
-                },
-            )
+            MaterialTheme(colorScheme = coverChromeScheme) {
+                DetailReadBar(
+                    state = state,
+                    isCompact = compact,
+                    isFocus = false,
+                    deep = deep,
+                    showCommentAction = false,
+                    onAction = onAction,
+                    contentPadding = if (compact) {
+                        PaddingValues(start = 20.dp, end = 8.dp)
+                    } else {
+                        PaddingValues(horizontal = textSide)
+                    },
+                )
+            }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -548,30 +548,34 @@ private fun DetailArticlePane(
             }
 
             if (toolbarVisible) {
-                FloatingReaderToolbar(
-                    state = state,
-                    isCompact = compact,
-                    onAction = onAction,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+                MaterialTheme(colorScheme = coverChromeScheme) {
+                    FloatingReaderToolbar(
+                        state = state,
+                        isCompact = compact,
+                        onAction = onAction,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
 
             if (focus) {
-                DetailFocusProgress(listState = listState, modifier = Modifier.align(Alignment.TopStart))
-                DetailReadBar(
-                    state = state,
-                    isCompact = compact,
-                    isFocus = true,
-                    deep = false,
-                    showCommentAction = false,
-                    onAction = onAction,
-                    contentPadding = if (compact) {
-                        PaddingValues(horizontal = 8.dp)
-                    } else {
-                        PaddingValues(start = 20.dp, end = 30.dp)
-                    },
-                    modifier = Modifier.align(Alignment.TopStart).padding(top = 3.dp),
-                )
+                MaterialTheme(colorScheme = coverChromeScheme) {
+                    DetailFocusProgress(listState = listState, modifier = Modifier.align(Alignment.TopStart))
+                    DetailReadBar(
+                        state = state,
+                        isCompact = compact,
+                        isFocus = true,
+                        deep = false,
+                        showCommentAction = false,
+                        onAction = onAction,
+                        contentPadding = if (compact) {
+                            PaddingValues(horizontal = 8.dp)
+                        } else {
+                            PaddingValues(start = 20.dp, end = 30.dp)
+                        },
+                        modifier = Modifier.align(Alignment.TopStart).padding(top = 3.dp),
+                    )
+                }
             }
 
             if (!focus && !compact) {

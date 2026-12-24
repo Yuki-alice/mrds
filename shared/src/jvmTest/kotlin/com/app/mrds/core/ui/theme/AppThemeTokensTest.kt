@@ -62,6 +62,34 @@ class AppThemeTokensTest {
         assertEquals(1.76f, compact.lineHeight.value / compact.fontSize.value, absoluteTolerance = 0.01f)
         assertEquals(1.74f, wide.lineHeight.value / wide.fontSize.value, absoluteTolerance = 0.01f)
         assertEquals(640, AppPreferences().maxLineWidthDp)
+        assertTrue(AppPreferences().warmPaperSurface)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun warmPaperSurfaceIsOptionalForLightCanvasAndAmoledStaysBlack() = runBlocking {
+        val schemes = mutableListOf<ColorScheme>()
+        withContext(Dispatchers.Main) {
+            val scene = ImageComposeScene(10, 10, coroutineContext = Dispatchers.Main) {
+                schemes += appColorScheme(false, dynamicColor = false, amoledBlack = false, warmPaperSurface = true)
+                schemes += appColorScheme(false, dynamicColor = false, amoledBlack = false, warmPaperSurface = false)
+                schemes += appColorScheme(true, dynamicColor = false, amoledBlack = true, warmPaperSurface = true)
+            }
+            try {
+                scene.render(System.nanoTime()).close()
+            } finally {
+                scene.close()
+            }
+        }
+        assertEquals(3, schemes.size)
+        val paper = schemes[0]
+        val pureWhite = schemes[1]
+        val amoled = schemes[2]
+        assertEquals(Color(0xFFFAF9F6), paper.background)
+        assertEquals(Color(0xFFFFFFFF), pureWhite.background)
+        assertEquals(Color.Black, amoled.background)
+        assertTrue(contrast(paper.onBackground, paper.background) >= 4.5f)
+        assertTrue(contrast(paper.onSurfaceVariant, paper.surfaceContainerLow) >= 4.5f)
     }
 
     private data class PairCheck(val name: String, val fg: Color, val bg: Color)

@@ -409,7 +409,7 @@ private fun SettingSubhead(text: String, compact: Boolean) {
         modifier = Modifier.padding(top = if (compact) 20.dp else 30.dp, bottom = if (compact) 10.dp else 14.dp),
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -475,8 +475,15 @@ private fun AppearanceContent(
     )
     SettingDivider()
     SettingSwitchRow(
-        title = "阅读点缀色",
-        subtitle = "按文章为阅读页按钮和工具栏切换柔和点缀色",
+        title = "暖纸白阅读底",
+        subtitle = "浅色模式下使用柔和纸白背景",
+        checked = prefs.warmPaperSurface,
+        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(warmPaperSurface = checked) }) },
+    )
+    SettingDivider()
+    SettingSwitchRow(
+        title = "封面取色",
+        subtitle = "从文章封面提取柔和主色点缀阅读工具栏",
         checked = prefs.detailCoverDynamicColor,
         onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(detailCoverDynamicColor = checked) }) },
     )

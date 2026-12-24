@@ -15,11 +15,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import com.app.mrds.core.model.ThemeAccent
 import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.ui.icon.ProvideAppIcons
-import kotlin.math.absoluteValue
 
 @Immutable
 internal data class SemanticColors(
@@ -295,24 +293,6 @@ internal fun ColorScheme.withThemeAccent(accent: ThemeAccent, dark: Boolean): Co
         )
     }
 
-private val CoverPaletteAccents = listOf(
-    Color(0xFF2E639E),
-    Color(0xFF3A6B5C),
-    Color(0xFF7B4E6E),
-    Color(0xFF8C5A32),
-    Color(0xFF3D5E80),
-    Color(0xFF615487),
-)
-
-private val CoverPaletteAccentsDark = listOf(
-    Color(0xFF9AC5FF),
-    Color(0xFF8AD4BC),
-    Color(0xFFE5B3D7),
-    Color(0xFFF3BA8C),
-    Color(0xFFA6C8EA),
-    Color(0xFFCBBDF4),
-)
-
 /**
  * Design-neutral content surfaces used when a dynamic (wallpaper-derived) scheme is active:
  * the accent may change, but the reading surface stays white / ink text like the approved design.
@@ -372,34 +352,22 @@ internal fun ColorScheme.withNeutralReadingSurfaces(
     )
 }
 
-/**
- * Applies a subtle deterministic cover-derived accent tint on chrome tokens for detail reading,
- * while preserving neutral content surfaces.
- */
-internal fun tintColorSchemeForCover(
-    base: ColorScheme,
-    seedKey: String,
-    isDark: Boolean,
-    enabled: Boolean,
-): ColorScheme {
-    if (!enabled || seedKey.isBlank()) return base
-    val hash = seedKey.hashCode().absoluteValue
-    val accent = if (isDark) {
-        CoverPaletteAccentsDark[hash % CoverPaletteAccentsDark.size]
-    } else {
-        CoverPaletteAccents[hash % CoverPaletteAccents.size]
-    }
-    val containerTint = if (isDark) {
-        lerp(base.primaryContainer, accent, 0.28f)
-    } else {
-        lerp(base.primaryContainer, accent, 0.20f)
-    }
-    return base.copy(
-        primary = lerp(base.primary, accent, 0.42f),
-        primaryContainer = containerTint,
-        secondaryContainer = lerp(base.secondaryContainer, accent, 0.24f),
+/** Soft warm paper reading canvas for light mode; leaves lowest containers and ink roles readable. */
+internal fun ColorScheme.withWarmPaperReadingSurface(enabled: Boolean): ColorScheme {
+    if (!enabled) return this
+    return copy(
+        background = Color(0xFFFAF9F6),
+        surface = Color(0xFFFAF9F6),
+        surfaceVariant = Color(0xFFECE9E3),
+        surfaceDim = Color(0xFFE8E5DF),
+        surfaceContainerLow = Color(0xFFF4F2EE),
+        surfaceContainer = Color(0xFFEFECE7),
+        surfaceContainerHigh = Color(0xFFE9E6E0),
+        surfaceContainerHighest = Color(0xFFE2DFD9),
+        outlineVariant = Color(0xFFE4E1DB),
     )
 }
+
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -409,6 +377,7 @@ internal fun AppTheme(
     dynamicColor: Boolean = true,
     accent: ThemeAccent = ThemeAccent.GREEN,
     colorSchemeOverride: ColorScheme? = null,
+    warmPaperSurface: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -417,7 +386,14 @@ internal fun AppTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val resolvedScheme = appColorScheme(darkTheme, dynamicColor, amoledBlack, colorSchemeOverride, accent)
+    val resolvedScheme = appColorScheme(
+        darkTheme = darkTheme,
+        dynamicColor = dynamicColor,
+        amoledBlack = amoledBlack,
+        colorSchemeOverride = colorSchemeOverride,
+        accent = accent,
+        warmPaperSurface = warmPaperSurface,
+    )
     val semantic = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
     CompositionLocalProvider(LocalSemanticColors provides semantic) {
@@ -438,14 +414,17 @@ internal fun appColorScheme(
     amoledBlack: Boolean,
     colorSchemeOverride: ColorScheme? = null,
     accent: ThemeAccent = ThemeAccent.GREEN,
+    warmPaperSurface: Boolean = true,
 ): ColorScheme {
     val dynamicScheme = if (dynamicColor && colorSchemeOverride == null) platformDynamicColorScheme(darkTheme) else null
-    if (colorSchemeOverride != null) return colorSchemeOverride.withNeutralReadingSurfaces(darkTheme, amoledBlack)
-    if (dynamicScheme != null) return dynamicScheme.withNeutralReadingSurfaces(darkTheme, amoledBlack)
-    val neutralBase = (if (darkTheme) InkGreenDark else InkGreenLight)
-        .withNeutralReadingSurfaces(darkTheme, amoledBlack)
-    // Accent only replaces accent roles; surface containers stay neutral (and AMOLED stays black).
-    return neutralBase.withThemeAccent(accent, darkTheme)
+    val baseScheme = when {
+        colorSchemeOverride != null -> colorSchemeOverride.withNeutralReadingSurfaces(darkTheme, amoledBlack)
+        dynamicScheme != null -> dynamicScheme.withNeutralReadingSurfaces(darkTheme, amoledBlack)
+        else -> (if (darkTheme) InkGreenDark else InkGreenLight)
+            .withNeutralReadingSurfaces(darkTheme, amoledBlack)
+            .withThemeAccent(accent, darkTheme)
+    }
+    return baseScheme.withWarmPaperReadingSurface(warmPaperSurface && !darkTheme)
 }
 
 /** Kept for callers that only need the accent-name label; theme accents are persisted as ThemeAccent. */

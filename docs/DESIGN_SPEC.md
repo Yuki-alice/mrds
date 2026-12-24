@@ -22,11 +22,11 @@
 ## 2. 视觉调性与色彩系统（MD3 Expressive + 中性内容底色）
 
 1. **视觉分区克制原则**：
-   - **信息展示区（正文阅读底、列表底色）**：克制的中性白/炭灰表面（浅色 `surface = #FFFFFF`，深色 `surface = #121615`、容器阶梯 `#171E1C`–`#2A322F`），可选 **AMOLED 纯黑模式（`#000000`）**，不抢夺图文与视频本身的色彩；切换松绿/海蓝/陶土时内容底色与 `surfaceContainer*` 阶梯保持中性稳定，不随主题色偏蓝/偏棕。
+   - **信息展示区（正文阅读底、列表底色）**：浅色提供 **暖纸白阅读底**（`#FAF9F6`，默认开启可关回 `#FFFFFF`）与轻暖中性容器阶梯；深色为炭灰表面（`#121615`、容器阶梯 `#171E1C`–`#2A322F`），可选 **AMOLED 纯黑模式（`#000000`）**。切换松绿/海蓝/陶土时内容底色与 `surfaceContainer*` 阶梯保持中性稳定，不随主题色偏蓝/偏棕；静态分组小标题用 `onSurfaceVariant` 而非主色。
    - **控制铬层（顶栏、导航栏、悬浮工具栏、相连按钮组、进度条、选中胶囊）**：严格使用 Material 3 Expressive（`MaterialExpressiveTheme` + `MotionScheme.expressive()`）。
 2. **双层动态取色**：
    - **Android 12+ 系统动态取色**（设置可控开关）；Desktop / iOS 使用克制低饱和墨蓝种子色方案。
-   - **详情页阅读点缀色**（设置可控开关，UI 文案为「阅读点缀色」）：当前实现按文章键从一组低饱和调和色中稳定映射点缀色（**并非封面像素取色**，文案不作此承诺），只偏移柔和 accent 角色，正文阅读底保持中性高对比。
+   - **详情页封面取色**（设置可控开关，UI 文案为「封面取色」）：从封面 64px 低采样位图提取像素，经色相桶聚类与对比度修正得到封面种子色并缓存；平滑过渡只作用于阅读顶栏与底部工具栏等局部铬层的 `primary` 系列和 `surfaceTint`，正文阅读底、正文链接与评论保持基础主题色。
 3. **图标与字体**
    - 应用内图标统一使用 [Google Material Symbols Rounded](https://fonts.google.com/icons?icon.style=Rounded)，光学尺寸 24、字重 400、GRAD 0。通过 `AppIcon` 使用，常规操作用轮廓，有填充版本的选中项切换为填充图标。图标随控件尺寸变化，按钮保留中文无障碍说明。
    - 图标字体随包分发。新增图标时更新 `tools/sync_material_symbols.py` 的名称映射，安装 `fonttools[woff]` 后运行 `python tools/sync_material_symbols.py`，同步更新字体与 `AppIcons.kt`。构建和运行应用均无需请求 Google Fonts。

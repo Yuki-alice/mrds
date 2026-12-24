@@ -37,6 +37,7 @@ internal data class AppPreferencesDto(
     val minFreeStorageMb: Int = 512,
     val autoReconcileOnStart: Boolean = true,
     val recentSearches: List<String> = emptyList(),
+    val warmPaperSurface: Boolean = true,
 )
 
 internal fun AppPreferencesDto.toDomain(): AppPreferences = AppPreferences(
@@ -58,6 +59,7 @@ internal fun AppPreferencesDto.toDomain(): AppPreferences = AppPreferences(
     minFreeStorageMb = minFreeStorageMb.coerceIn(128, 4096),
     autoReconcileOnStart = autoReconcileOnStart,
     recentSearches = recentSearches.distinct().take(12),
+    warmPaperSurface = warmPaperSurface,
 )
 
 internal fun AppPreferences.toDto(): AppPreferencesDto = AppPreferencesDto(
@@ -79,6 +81,7 @@ internal fun AppPreferences.toDto(): AppPreferencesDto = AppPreferencesDto(
     minFreeStorageMb = minFreeStorageMb.coerceIn(128, 4096),
     autoReconcileOnStart = autoReconcileOnStart,
     recentSearches = recentSearches.distinct().take(12),
+    warmPaperSurface = warmPaperSurface,
 )
 
 private inline fun <reified E : Enum<E>> enumOrDefault(raw: String, fallback: E): E =

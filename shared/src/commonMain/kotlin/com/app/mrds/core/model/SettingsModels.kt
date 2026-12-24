@@ -85,4 +85,5 @@ data class AppPreferences(
     val minFreeStorageMb: Int = 512,
     val autoReconcileOnStart: Boolean = true,
     val recentSearches: List<String> = emptyList(),
+    val warmPaperSurface: Boolean = true,
 )
