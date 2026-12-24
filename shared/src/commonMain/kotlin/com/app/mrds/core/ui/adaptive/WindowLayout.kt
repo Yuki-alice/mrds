@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -35,10 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.window.core.layout.WindowSizeClass
 import com.app.mrds.core.model.FeedCardMode
+import com.app.mrds.core.ui.component.handPointer
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
@@ -226,6 +229,7 @@ private fun NavigationRailColumn(
             NavigationRailItem(
                 selected = selected,
                 onClick = { onSelectDestination(destination) },
+                modifier = Modifier.handPointer(),
                 icon = {
                     DestinationIcon(
                         destination = destination,
@@ -240,6 +244,9 @@ private fun NavigationRailColumn(
                         text = destination.label,
                         fontSize = 12.sp,
                         maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(min = 48.dp),
                     )
                 },
                 alwaysShowLabel = true,
@@ -264,6 +271,7 @@ private fun PrimaryBottomBar(
             NavigationBarItem(
                 selected = selected,
                 onClick = { onSelectDestination(destination) },
+                modifier = Modifier.handPointer(),
                 icon = {
                     DestinationIcon(
                         destination = destination,
@@ -277,6 +285,9 @@ private fun PrimaryBottomBar(
                     Text(
                         text = destination.label,
                         maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(min = 48.dp),
                     )
                 },
                 alwaysShowLabel = true,
@@ -336,6 +347,8 @@ private fun FloatingPillNavigationBar(
                                 text = destination.label,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }

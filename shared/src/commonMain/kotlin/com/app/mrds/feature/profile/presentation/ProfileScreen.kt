@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,6 +56,7 @@ import com.app.mrds.core.model.LibraryPost
 import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.mvi.CollectEffect
 import com.app.mrds.core.time.localZoneOffsetMillis
+import com.app.mrds.core.ui.adaptive.WindowLayout
 import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.icon.AppIcon
@@ -66,6 +69,8 @@ import org.koin.compose.viewmodel.koinViewModel
 
 /** 宽屏侧栏目录的最小内容宽度：再窄就退回手机的单栏逐级进入。 */
 internal val ProfileSideDirectoryMinContentWidth = 900
+
+internal fun profileDirectoryWidthDp(contentWidthDp: Int): Int = if (contentWidthDp < 1060) 340 else 395
 
 @Composable
 internal fun ProfileRoute(
@@ -80,6 +85,7 @@ internal fun ProfileRoute(
     imageLoader: ArticleImageLoader = koinInject(),
     downloadRepository: DownloadRepository = koinInject(),
     preferencesRepository: PreferencesRepository = koinInject(),
+    windowLayout: WindowLayout? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val archives by remember(downloadRepository) { downloadRepository.getArchivesStream() }
@@ -121,6 +127,7 @@ internal fun ProfileRoute(
             }
         },
         modifier = modifier,
+        windowLayout = windowLayout,
     )
 }
 
@@ -133,8 +140,9 @@ internal fun ProfileScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = false,
     onToggleTheme: () -> Unit = {},
+    windowLayout: WindowLayout? = null,
 ) {
-    val layout = rememberWindowLayout()
+    val layout = windowLayout ?: rememberWindowLayout()
     val wide = layout.contentWidthDp >= ProfileSideDirectoryMinContentWidth
     if (wide) {
         ProfileWideScreen(
@@ -144,6 +152,7 @@ internal fun ProfileScreen(
             isDarkTheme = isDarkTheme,
             onToggleTheme = onToggleTheme,
             onAction = onAction,
+            contentWidthDp = layout.contentWidthDp,
             modifier = modifier,
         )
     } else {
@@ -171,6 +180,7 @@ private fun ProfileWideScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onAction: (ProfileUiAction) -> Unit,
+    contentWidthDp: Int,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -182,7 +192,7 @@ private fun ProfileWideScreen(
             isDarkTheme = isDarkTheme,
             onToggleTheme = onToggleTheme,
             onAction = onAction,
-            modifier = Modifier.width(395.dp).fillMaxHeight(),
+            modifier = Modifier.width(profileDirectoryWidthDp(contentWidthDp).dp).fillMaxHeight(),
         )
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ProfileShelfPane(
@@ -209,7 +219,7 @@ private fun ProfileDirectory(
     Column(modifier) {
         if (wide) {
             Row(
-                Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 24.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().height(88.dp).padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -262,7 +272,7 @@ private fun ProfileDirectory(
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().height(66.dp).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -470,103 +480,108 @@ private fun ProfileShelfPane(
     var query by rememberSaveable(shelf) { mutableStateOf("") }
     val filtered = items.filter { post -> libraryFilterMatches(post, query) }
 
-    Column(modifier) {
-        Row(
-            Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 44.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                shelf.label,
-                Modifier.weight(1f),
-                fontSize = 23.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
-                AppIcon(
-                    AppIcons.Search,
-                    contentDescription = if (searching) "关闭搜索" else "搜索",
-                    modifier = Modifier.size(24.dp),
+    BoxWithConstraints(modifier) {
+        // Measure the right pane itself: narrow split panes must not force the wide row's 189dp cover.
+        val rowWide = maxWidth >= 560.dp
+        val sidePad = if (rowWide) 44.dp else 24.dp
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().height(88.dp).padding(horizontal = sidePad),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    shelf.label,
+                    Modifier.weight(1f),
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                    AppIcon(
+                        AppIcons.Search,
+                        contentDescription = if (searching) "关闭搜索" else "搜索",
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = sidePad), color = MaterialTheme.colorScheme.outlineVariant)
+            if (searching) {
+                LibrarySearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = "搜索${shelf.label}",
+                    modifier = Modifier.padding(horizontal = sidePad, vertical = 8.dp),
                 )
             }
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 44.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        if (searching) {
-            LibrarySearchField(
-                value = query,
-                onValueChange = { query = it },
-                label = "搜索${shelf.label}",
-                modifier = Modifier.padding(horizontal = 44.dp, vertical = 8.dp),
-            )
-        }
-        if (items.isNotEmpty() && filtered.isEmpty()) {
-            EmptyState(
-                title = "没有找到匹配内容",
-                subtitle = "换个关键词或清除当前筛选",
-                icon = AppIcons.Search,
-                actionLabel = "清除搜索",
-                onAction = { query = "" },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (filtered.isEmpty()) {
-            EmptyState(
-                title = when (shelf) {
-                    ProfileShelf.FAVORITES -> "还没有收藏的帖子"
-                    ProfileShelf.WATCH_LATER -> "稍后看列表为空"
-                    ProfileShelf.HISTORY -> "暂无浏览记录"
-                },
-                subtitle = when (shelf) {
-                    ProfileShelf.FAVORITES -> "阅读帖子时点击「收藏」即可加入这里"
-                    ProfileShelf.WATCH_LATER -> "想待会再细读的帖子可以先加入「稍后看」"
-                    ProfileShelf.HISTORY -> "阅读过的帖子会保存在本地历史中"
-                },
-                icon = when (shelf) {
-                    ProfileShelf.FAVORITES -> AppIcons.Bookmark
-                    ProfileShelf.WATCH_LATER -> AppIcons.Schedule
-                    ProfileShelf.HISTORY -> AppIcons.History
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (shelf == ProfileShelf.HISTORY) {
-            val grouped = groupHistoryByDay(filtered, Clock.System.now().toEpochMilliseconds())
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 44.dp)) {
-                grouped.forEach { (label, groupItems) ->
-                    item(key = "head-$label") {
-                        Text(
-                            label,
-                            modifier = Modifier.padding(top = 26.dp, bottom = 8.dp),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+            if (items.isNotEmpty() && filtered.isEmpty()) {
+                EmptyState(
+                    title = "没有找到匹配内容",
+                    subtitle = "换个关键词或清除当前筛选",
+                    icon = AppIcons.Search,
+                    actionLabel = "清除搜索",
+                    onAction = { query = "" },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (filtered.isEmpty()) {
+                EmptyState(
+                    title = when (shelf) {
+                        ProfileShelf.FAVORITES -> "还没有收藏的帖子"
+                        ProfileShelf.WATCH_LATER -> "稍后看列表为空"
+                        ProfileShelf.HISTORY -> "暂无浏览记录"
+                    },
+                    subtitle = when (shelf) {
+                        ProfileShelf.FAVORITES -> "阅读帖子时点击「收藏」即可加入这里"
+                        ProfileShelf.WATCH_LATER -> "想待会再细读的帖子可以先加入「稍后看」"
+                        ProfileShelf.HISTORY -> "阅读过的帖子会保存在本地历史中"
+                    },
+                    icon = when (shelf) {
+                        ProfileShelf.FAVORITES -> AppIcons.Bookmark
+                        ProfileShelf.WATCH_LATER -> AppIcons.Schedule
+                        ProfileShelf.HISTORY -> AppIcons.History
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (shelf == ProfileShelf.HISTORY) {
+                val grouped = groupHistoryByDay(filtered, Clock.System.now().toEpochMilliseconds())
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = sidePad)) {
+                    grouped.forEach { (label, groupItems) ->
+                        item(key = "head-$label") {
+                            Text(
+                                label,
+                                modifier = Modifier.padding(top = 26.dp, bottom = 8.dp),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        items(groupItems, key = { it.postId }) { post ->
+                            LibraryPostRow(
+                                post = post,
+                                imageLoader = imageLoader,
+                                timeMillis = post.lastOpenedAt?.toEpochMilliseconds(),
+                                wide = rowWide,
+                                onClick = { onAction(ProfileUiAction.OpenPost(post)) },
+                            )
+                        }
                     }
-                    items(groupItems, key = { it.postId }) { post ->
+                    item { Spacer(Modifier.height(32.dp)) }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = sidePad)) {
+                    items(filtered, key = { it.postId }) { post ->
                         LibraryPostRow(
                             post = post,
                             imageLoader = imageLoader,
-                            timeMillis = post.lastOpenedAt?.toEpochMilliseconds(),
-                            wide = true,
+                            timeMillis = when (shelf) {
+                                ProfileShelf.FAVORITES -> post.favoriteAt?.toEpochMilliseconds()
+                                else -> post.watchLaterAt?.toEpochMilliseconds()
+                            },
+                            wide = rowWide,
                             onClick = { onAction(ProfileUiAction.OpenPost(post)) },
                         )
                     }
+                    item { Spacer(Modifier.height(32.dp)) }
                 }
-                item { Spacer(Modifier.height(32.dp)) }
-            }
-        } else {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 44.dp)) {
-                items(filtered, key = { it.postId }) { post ->
-                    LibraryPostRow(
-                        post = post,
-                        imageLoader = imageLoader,
-                        timeMillis = when (shelf) {
-                            ProfileShelf.FAVORITES -> post.favoriteAt?.toEpochMilliseconds()
-                            else -> post.watchLaterAt?.toEpochMilliseconds()
-                        },
-                        wide = true,
-                        onClick = { onAction(ProfileUiAction.OpenPost(post)) },
-                    )
-                }
-                item { Spacer(Modifier.height(32.dp)) }
             }
         }
     }

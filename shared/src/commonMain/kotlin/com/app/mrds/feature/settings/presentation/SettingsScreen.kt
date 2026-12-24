@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -42,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +70,7 @@ import com.app.mrds.core.ui.component.formatBytes
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ReadingSerif
+import com.app.mrds.core.ui.theme.platformSupportsDynamicColor
 import com.app.mrds.core.ui.theme.readerBody
 import com.app.mrds.feature.settings.navigation.SettingsSection
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +267,7 @@ private fun SettingsTopBar(
     Row(
         Modifier
             .fillMaxWidth()
+            .statusBarsPadding()
             .height(if (compact) 66.dp else 88.dp)
             .padding(horizontal = if (compact) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -462,9 +466,14 @@ private fun AppearanceContent(
     SettingSubhead("更多外观", compact)
     SettingSwitchRow(
         title = "跟随系统配色",
-        subtitle = "Android 12 及以上可使用壁纸配色",
-        checked = prefs.dynamicColor,
+        subtitle = if (platformSupportsDynamicColor) {
+            "Android 12 及以上可使用壁纸配色"
+        } else {
+            "仅 Android 12 及以上支持壁纸动态配色"
+        },
+        checked = prefs.dynamicColor && platformSupportsDynamicColor,
         onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(dynamicColor = checked) }) },
+        enabled = platformSupportsDynamicColor,
     )
     SettingDivider()
     SettingSwitchRow(
@@ -626,15 +635,30 @@ private fun NetworkContent(
         NetworkTransport.OTHER -> "网络已连接"
         NetworkTransport.OFFLINE -> "离线"
     }
+    var showAdvancedMetrics by rememberSaveable { mutableStateOf(false) }
     SettingSubhead("网络状态", compact)
     SettingValueRow("连接状态", transportLabel)
-    SettingValueRow("请求数", state.metrics.requests.toString())
-    SettingValueRow("缓存命中", "${state.metrics.hits}（过期 ${state.metrics.staleHits}）")
-    SettingValueRow("请求合并", state.metrics.joined.toString())
-    state.metrics.discoveryMs?.let { SettingValueRow("上次选线用时", "$it ms") }
-    state.metrics.lastPageMs?.let { SettingValueRow("最近页面", "$it ms") }
-    if (state.metrics.retries > 0) SettingValueRow("换线重试", "${state.metrics.retries} 次")
-    state.metrics.lastFailure?.let { SettingValueRow("最近错误", it.networkErrorLabel()) }
+    TextButton(
+        onClick = { showAdvancedMetrics = !showAdvancedMetrics },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        AppIcon(
+            symbol = if (showAdvancedMetrics) AppIcons.ArrowUp else AppIcons.KeyboardArrowDown,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(if (showAdvancedMetrics) "收起高级诊断" else "高级网络诊断")
+    }
+    if (showAdvancedMetrics) {
+        SettingValueRow("请求数", state.metrics.requests.toString())
+        SettingValueRow("缓存命中", "${state.metrics.hits}（过期 ${state.metrics.staleHits}）")
+        SettingValueRow("请求合并", state.metrics.joined.toString())
+        state.metrics.discoveryMs?.let { SettingValueRow("上次选线用时", "$it ms") }
+        state.metrics.lastPageMs?.let { SettingValueRow("最近页面", "$it ms") }
+        if (state.metrics.retries > 0) SettingValueRow("换线重试", "${state.metrics.retries} 次")
+        state.metrics.lastFailure?.let { SettingValueRow("最近错误", it.networkErrorLabel()) }
+    }
 
     SettingSubhead("站点线路", compact)
     if (state.routes.isEmpty()) {
@@ -874,24 +898,39 @@ private fun SettingSwitchRow(
     subtitle: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
             .clip(RoundedCornerShape(8.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = { next -> if (enabled) onCheckedChange(next) },
+            )
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.6f),
+            )
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    subtitle,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.7f),
+                )
             }
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

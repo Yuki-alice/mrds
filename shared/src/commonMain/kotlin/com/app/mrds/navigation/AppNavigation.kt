@@ -447,6 +447,7 @@ private fun appEntryProvider(
     }
     entry<DownloadDestRoute> {
         DownloadRoute(
+            windowLayout = windowLayout,
             onOpenPost = { postId, title -> onOpenDetail(postId, title, null) },
             onOpenMedia = { postId, mediaId, isVideo ->
                 backStack.add(DownloadedMediaRoute(postId, mediaId, isVideo))
@@ -466,6 +467,7 @@ private fun appEntryProvider(
     }
     entry<ProfileDestRoute> {
         ProfileRoute(
+            windowLayout = windowLayout,
             onOpenFavorites = onOpenFavorites,
             onOpenWatchLater = onOpenWatchLater,
             onOpenHistory = onOpenHistory,
