@@ -6,6 +6,7 @@ import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.LibraryRepository
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.AppPreferences
+import com.app.mrds.core.model.AnchorRestoreMode
 import com.app.mrds.core.model.ArchiveAsset
 import com.app.mrds.core.model.ArchiveAssetKind
 import com.app.mrds.core.model.ArchiveIndexPage
@@ -28,18 +29,21 @@ import com.app.mrds.core.model.ReconciliationReport
 import com.app.mrds.core.model.VideoQuality
 import com.app.mrds.core.model.VideoSource
 import com.app.mrds.feature.detail.presentation.DetailUiAction
+import com.app.mrds.feature.detail.presentation.DetailUiEffect
 import com.app.mrds.feature.detail.presentation.DetailViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -195,6 +199,80 @@ class DetailViewModelTest {
         assertEquals(mapOf("img-0" to "C:/archives/100/images/img-0.jpg"), vm.state.value.localImagePaths)
     }
 
+    @Test
+    fun tallImageDoubleTapScaleFollowsPreferencesStream() = runTest {
+        val preferences = FakeDetailPreferencesRepository(AppPreferences(tallImageDoubleTapScale = 2.0f))
+        val vm = createViewModel(preferences = preferences)
+        advanceUntilIdle()
+        assertEquals(2.0f, vm.state.value.tallImageDoubleTapScale)
+
+        preferences.updatePreferences { it.copy(tallImageDoubleTapScale = 3.5f) }
+        advanceUntilIdle()
+        assertEquals(3.5f, vm.state.value.tallImageDoubleTapScale)
+    }
+
+    @Test
+    fun autoAnchorOnLoadDismissesBannerAndEmitsScrollOnce() = runTest {
+        val anchor = ReadingAnchor(
+            postId = "100",
+            blockId = "b3",
+            offsetFraction = 0.25f,
+            updatedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+        )
+        val library = FakeDetailLibraryRepository(initialAnchor = anchor)
+        val preferences = FakeDetailPreferencesRepository(
+            AppPreferences(anchorRestoreMode = AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY),
+        )
+        val vm = createViewModel(library = library, preferences = preferences)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.anchorBannerDismissed)
+        assertEquals(
+            DetailUiEffect.ScrollToBlock("b3", 0.25f),
+            withTimeoutOrNull(5_000) { vm.effect.first() },
+        )
+    }
+
+    @Test
+    fun autoAnchorArrivingAfterLoadDismissesBannerAndBannerModeKeepsItVisible() = runTest {
+        val library = FakeDetailLibraryRepository()
+        val preferences = FakeDetailPreferencesRepository(
+            AppPreferences(anchorRestoreMode = AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY),
+        )
+        val vm = createViewModel(library = library, preferences = preferences)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.anchorBannerDismissed)
+
+        library.anchorFlow.value = ReadingAnchor(
+            postId = "100",
+            blockId = "b4",
+            offsetFraction = 0.5f,
+            updatedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+        )
+        advanceUntilIdle()
+        assertTrue(vm.state.value.anchorBannerDismissed)
+        assertEquals(
+            DetailUiEffect.ScrollToBlock("b4", 0.5f),
+            withTimeoutOrNull(5_000) { vm.effect.first() },
+        )
+
+        val bannerLibrary = FakeDetailLibraryRepository(
+            initialAnchor = ReadingAnchor(
+                postId = "100",
+                blockId = "b3",
+                offsetFraction = 0.5f,
+                updatedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+            ),
+        )
+        val bannerVm = createViewModel(
+            library = bannerLibrary,
+            preferences = FakeDetailPreferencesRepository(AppPreferences(anchorRestoreMode = AnchorRestoreMode.BANNER)),
+        )
+        advanceUntilIdle()
+        assertFalse(bannerVm.state.value.anchorBannerDismissed)
+        assertNull(withTimeoutOrNull(50) { bannerVm.effect.first() })
+    }
+
     private fun videoArchive() = FakeDetailDownloadRepository().apply {
         offlinePost = OfflinePostContent(
             post = sampleVideoDetail,
@@ -216,12 +294,13 @@ class DetailViewModelTest {
     private fun createViewModel(
         downloads: FakeDetailDownloadRepository = FakeDetailDownloadRepository(),
         library: FakeDetailLibraryRepository = FakeDetailLibraryRepository(),
+        preferences: FakeDetailPreferencesRepository = FakeDetailPreferencesRepository(),
         archiveFileSystem: ArchiveFileSystem? = null,
     ): DetailViewModel = DetailViewModel(
         contentRepository = FakeDetailContentRepository(),
         libraryRepository = library,
         downloadRepository = downloads,
-        preferencesRepository = FakeDetailPreferencesRepository(),
+        preferencesRepository = preferences,
         clock = Clock.System,
         postId = "100",
         initialTitle = "视频测试帖",
@@ -267,9 +346,10 @@ private class FakeDetailContentRepository : ContentRepository {
     override fun getIndexedPostStream(postId: String): Flow<PostSummary?> = flowOf(null)
 }
 
-private class FakeDetailLibraryRepository : LibraryRepository {
+private class FakeDetailLibraryRepository(initialAnchor: ReadingAnchor? = null) : LibraryRepository {
     val saved = mutableListOf<PlaybackCheckpoint>()
     val cleared = mutableListOf<String>()
+    val anchorFlow = MutableStateFlow<ReadingAnchor?>(initialAnchor)
 
     override fun getFavoritesStream(): Flow<List<LibraryPost>> = flowOf(emptyList())
     override fun getWatchLaterStream(): Flow<List<LibraryPost>> = flowOf(emptyList())
@@ -282,7 +362,7 @@ private class FakeDetailLibraryRepository : LibraryRepository {
     override suspend fun recordHistory(post: PostSummary) = Unit
     override suspend fun removeHistory(postId: String) = Unit
     override suspend fun clearHistory() = Unit
-    override fun getReadingAnchorStream(postId: String): Flow<ReadingAnchor?> = flowOf(null)
+    override fun getReadingAnchorStream(postId: String): Flow<ReadingAnchor?> = anchorFlow
     override suspend fun getReadingAnchor(postId: String): ReadingAnchor? = null
     override suspend fun saveReadingAnchor(anchor: ReadingAnchor) = Unit
     override suspend fun clearReadingAnchor(postId: String) = Unit
@@ -355,8 +435,8 @@ internal class FakeArchiveFileSystem : ArchiveFileSystem {
     override suspend fun availableStorageBytes(): Long? = null
 }
 
-private class FakeDetailPreferencesRepository : PreferencesRepository {
-    private val flow = MutableStateFlow(AppPreferences())
+private class FakeDetailPreferencesRepository(initial: AppPreferences = AppPreferences()) : PreferencesRepository {
+    private val flow = MutableStateFlow(initial)
     override fun getPreferencesStream(): Flow<AppPreferences> = flow
     override suspend fun getPreferences(): AppPreferences = flow.value
     override suspend fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {

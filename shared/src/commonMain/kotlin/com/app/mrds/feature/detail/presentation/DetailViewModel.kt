@@ -55,6 +55,7 @@ internal class DetailViewModel(
                     copy(
                         bodyTextSizeSp = prefs.bodyTextSizeSp,
                         maxLineWidthDp = prefs.maxLineWidthDp,
+                        tallImageDoubleTapScale = prefs.tallImageDoubleTapScale,
                         anchorRestoreMode = prefs.anchorRestoreMode,
                         videoResumeMode = prefs.videoResumeMode,
                         preferredVideoQuality = prefs.preferredVideoQuality,
@@ -82,6 +83,7 @@ internal class DetailViewModel(
                     currentState.anchorRestoreMode == AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY
                 ) {
                     autoAnchorApplied = true
+                    updateState { copy(anchorBannerDismissed = true) }
                     sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId, anchor.offsetFraction))
                 }
             }
@@ -268,6 +270,7 @@ internal class DetailViewModel(
             currentState.anchorRestoreMode == AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY
         ) {
             autoAnchorApplied = true
+            updateState { copy(anchorBannerDismissed = true) }
             sendEffect(DetailUiEffect.ScrollToBlock(anchor.blockId, anchor.offsetFraction))
         }
         runGuarded(onError = ::emitError) {

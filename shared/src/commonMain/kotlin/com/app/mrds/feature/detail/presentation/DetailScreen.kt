@@ -1,10 +1,5 @@
 package com.app.mrds.feature.detail.presentation
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.media.MediaRuntimePrewarmer
+import com.app.mrds.core.model.AnchorRestoreMode
 import com.app.mrds.core.model.PostBlock
 import com.app.mrds.core.model.PostDetail
 import com.app.mrds.core.ui.adaptive.PaneBackHandler
@@ -78,8 +76,6 @@ import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.core.ui.theme.tintColorSchemeForCover
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -94,8 +90,23 @@ private val DetailCommentsMinArticleWidth = 360.dp
 /** 专注阅读正文栏：.focus .copy max-width 696。 */
 private val DetailFocusCopyWidth = 696.dp
 
-/** 专注阅读图片相对正文栏两侧的出血量：.wide .focus .copy figure ±108。 */
-private val DetailFocusFigureBleed = 108.dp
+/** 专注阅读图片相对正文栏两侧的出血量。 */
+private val DetailFocusFigureBleed = 72.dp
+
+/** Pixel-weighted estimate that does not treat a long image and a one-line text block as equal heights. */
+internal fun estimateReadingProgress(
+    totalItems: Int,
+    firstIndex: Int,
+    firstOffsetPx: Int,
+    visibleItemSizes: List<Int>,
+): Float {
+    if (totalItems <= 1) return 0.02f
+    val averageItemSize = visibleItemSizes.filter { it > 0 }.average().toFloat()
+    if (!averageItemSize.isFinite() || averageItemSize <= 0f) return 0.02f
+    val scrolledPx = firstIndex.coerceAtLeast(0) * averageItemSize + firstOffsetPx.coerceAtLeast(0)
+    val totalPx = totalItems * averageItemSize
+    return (scrolledPx / totalPx).coerceIn(0.02f, 1f)
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -108,6 +119,7 @@ internal fun DetailScreen(
     selectVideoUrl: (PostBlock.Video) -> String,
     onAction: (DetailUiAction) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPost: ((postId: String) -> Unit)? = null,
 ) {
     PaneBackHandler(
         enabled = state.isImmersiveFullscreen && !state.commentsOpen &&
@@ -133,7 +145,19 @@ internal fun DetailScreen(
         val commentState = rememberLazyListState()
         val blocks = state.detail?.blocks.orEmpty()
         val activeVideoSession = state.activeVideo
-        val videoPlayer = if (activeVideoSession != null) rememberMediampPlayer() else null
+        val playerSessionActive = activeVideoSession != null
+        // Never construct mpv synchronously before native libraries finish loading on Dispatchers.IO.
+        val videoRuntimeReady by produceState(MediaRuntimePrewarmer.isReady, playerSessionActive) {
+            if (!playerSessionActive) {
+                value = MediaRuntimePrewarmer.isReady
+                return@produceState
+            }
+            if (!value) {
+                MediaRuntimePrewarmer.warmUp()
+                value = MediaRuntimePrewarmer.isReady
+            }
+        }
+        val videoPlayer = if (playerSessionActive && videoRuntimeReady) rememberMediampPlayer() else null
         if (videoPlayer != null) {
             DetailVideoPlaybackHost(state = state, player = videoPlayer, onAction = onAction)
         }
@@ -174,8 +198,8 @@ internal fun DetailScreen(
                 // 打开讨论栏后正文窗格只剩剩余宽度，行宽与留白必须按它重算，否则会被居中压窄。
                 val articleWidth = if (sideComments) available - DetailCommentsSideWidth - 1.dp else available
 
-                // 正文栏与图片出血：按 style.css 的 .reader/.focus 数值换算。
-                val maxColumn = state.maxLineWidthDp.dp.coerceIn(480.dp, 744.dp)
+                // 正文栏与图片适度外扩：宽屏图比文字两侧各宽 28dp，专注图外扩 72dp。
+                val maxColumn = state.maxLineWidthDp.dp.coerceIn(560.dp, 720.dp)
                 val textSide: Dp = when {
                     focus && compact -> 21.dp
                     focus -> ((articleWidth - DetailFocusCopyWidth) / 2).coerceAtLeast(20.dp)
@@ -185,7 +209,7 @@ internal fun DetailScreen(
                 val imageSide: Dp = when {
                     compact -> 0.dp
                     focus -> (textSide - DetailFocusFigureBleed).coerceAtLeast(0.dp)
-                    else -> textSide
+                    else -> (textSide - 28.dp).coerceAtLeast(20.dp)
                 }
 
                 // 分栏时详情窗格只有所剩宽度。打开评论要收起左侧列表，否则会挤成三栏：
@@ -220,6 +244,7 @@ internal fun DetailScreen(
                                     selectVideoUrl = selectVideoUrl,
                                     onAction = onAction,
                                     modifier = Modifier.fillMaxSize(),
+                                    onOpenPost = onOpenPost,
                                 )
                             }
                         }
@@ -281,6 +306,7 @@ internal fun DetailScreen(
                     onDownload = { index ->
                         images.getOrNull(index)?.let { onAction(DetailUiAction.DownloadImage(it.mediaId)) }
                     },
+                    doubleTapScale = state.tallImageDoubleTapScale,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -342,67 +368,31 @@ private fun DetailArticlePane(
     selectVideoUrl: (PostBlock.Video) -> String,
     onAction: (DetailUiAction) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPost: ((postId: String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val firstImageBlockId = remember(blocks) {
         blocks.firstOrNull { it is PostBlock.Image }?.blockId
     }
 
-    // 滚动状态：deep = scrollTop > 80；scrolling 时隐藏工具条/底部渐变；nearfilm 时也隐藏。
+    // deep 只负责滚动后把顶栏分类切换成文章标题；底部工具栏在非专注模式保持稳定。
     val density = LocalDensity.current
     val headerThreshold = with(density) { 80.dp.roundToPx() }
-    val hideThreshold = with(density) { 48.dp.roundToPx() }
     var deep by remember(state.postId, headerThreshold) {
         mutableStateOf(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > headerThreshold)
     }
-    var scrollHidden by remember(state.postId) { mutableStateOf(false) }
-    LaunchedEffect(listState, headerThreshold, hideThreshold) {
-        var previousIndex = listState.firstVisibleItemIndex
-        var previousOffset = listState.firstVisibleItemScrollOffset
+    LaunchedEffect(listState, headerThreshold) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .collect { (index, offset) ->
-                if (index != previousIndex || offset != previousOffset) {
-                    val downward = index > previousIndex || (index == previousIndex && offset > previousOffset)
-                    deep = index > 0 || offset > headerThreshold
-                    if (downward && (index > 0 || offset > hideThreshold)) {
-                        scrollHidden = true
-                    } else if (!downward) {
-                        scrollHidden = false
-                    }
-                    previousIndex = index
-                    previousOffset = offset
-                }
+                deep = index > 0 || offset > headerThreshold
             }
-    }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collectLatest { scrolling ->
-            if (!scrolling) {
-                delay(150)
-                scrollHidden = false
-            }
-        }
     }
 
     val videoKeys = remember(blocks) {
         blocks.filterIsInstance<PostBlock.Video>().map { it.blockId }.toSet()
     }
-    val nearFilm by remember(listState, videoKeys, density) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val viewport = info.viewportSize.height
-            if (viewport <= 0 || videoKeys.isEmpty()) {
-                false
-            } else {
-                val bandTop = viewport - with(density) { 110.dp.toPx() }
-                val bandBottom = viewport - with(density) { 98.dp.toPx() }
-                info.visibleItemsInfo.any { item ->
-                    item.key in videoKeys && item.offset < bandBottom && item.offset + item.size > bandTop
-                }
-            }
-        }
-    }
 
-    val toolbarVisible = !focus && !scrollHidden && !nearFilm
+    val toolbarVisible = !focus
     val maskVisible = toolbarVisible
 
     // .focus .paper max-width 956 —— 标题区比 696 的 copy 栏更宽（956 / 696 差 130 两侧）。
@@ -414,7 +404,11 @@ private fun DetailArticlePane(
     }
 
     Column(modifier) {
-        if (!focus && !state.anchorBannerDismissed && anchorIndex > 0) {
+        if (!focus &&
+            !state.anchorBannerDismissed &&
+            state.anchorRestoreMode != AnchorRestoreMode.AUTO_OFFLINE_AND_HISTORY &&
+            anchorIndex > 0
+        ) {
             // 阅读位置恢复提示（保留已有行为）：只在非专注阅读的顶部显示。
             DetailAnchorBanner(
                 onRestore = {
@@ -440,7 +434,7 @@ private fun DetailArticlePane(
                 isCompact = compact,
                 isFocus = false,
                 deep = deep,
-                showCommentAction = !state.commentsOpen && !toolbarVisible,
+                showCommentAction = false,
                 onAction = onAction,
                 contentPadding = if (compact) {
                     PaddingValues(start = 20.dp, end = 8.dp)
@@ -470,6 +464,7 @@ private fun DetailArticlePane(
                             detail = detail,
                             onCategory = { slug, name -> onAction(DetailUiAction.OpenCategory(slug, name)) },
                             onTag = { slug, label -> onAction(DetailUiAction.OpenTag(slug, label)) },
+                            onAuthor = { authorId, name -> onAction(DetailUiAction.OpenAuthor(authorId, name)) },
                             isFocus = focus,
                             isCompact = compact,
                         )
@@ -499,6 +494,7 @@ private fun DetailArticlePane(
                             imageLoader = imageLoader,
                             localImagePath = (block as? PostBlock.Image)?.let { state.localImagePaths[it.mediaId] },
                             onOpenImage = { onAction(DetailUiAction.OpenImage(it)) },
+                            onOpenInternalPost = onOpenPost,
                             videoContent = { video ->
                                 DetailVideoBlock(
                                     block = video,
@@ -538,7 +534,7 @@ private fun DetailArticlePane(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(if (compact) 99.dp else 104.dp)
+                            .height(ReaderToolbarClearance)
                             .alpha(maskAlpha)
                             .background(
                                 Brush.verticalGradient(
@@ -551,19 +547,13 @@ private fun DetailArticlePane(
                 }
             }
 
-            if (!focus) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = toolbarVisible,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut(),
+            if (toolbarVisible) {
+                FloatingReaderToolbar(
+                    state = state,
+                    isCompact = compact,
+                    onAction = onAction,
                     modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    FloatingReaderToolbar(
-                        state = state,
-                        isCompact = compact,
-                        onAction = onAction,
-                    )
-                }
+                )
             }
 
             if (focus) {
@@ -651,14 +641,12 @@ private fun DetailFocusProgress(
     val progress by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
-            val total = info.totalItemsCount
-            if (total <= 1) {
-                0.02f
-            } else {
-                val size = info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1
-                val value = (listState.firstVisibleItemIndex + listState.firstVisibleItemScrollOffset.toFloat() / size) / total
-                value.coerceIn(0.02f, 1f)
-            }
+            estimateReadingProgress(
+                totalItems = info.totalItemsCount,
+                firstIndex = listState.firstVisibleItemIndex,
+                firstOffsetPx = listState.firstVisibleItemScrollOffset,
+                visibleItemSizes = info.visibleItemsInfo.map { it.size },
+            )
         }
     }
     Box(

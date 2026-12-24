@@ -1,7 +1,6 @@
 package com.app.mrds.feature.detail.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,29 +10,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,13 +48,18 @@ import com.app.mrds.core.ui.adaptive.PaneBackHandler
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.feature.detail.presentation.model.CommentBadge
+import com.app.mrds.feature.detail.presentation.model.commentBadgeLabel
+import com.app.mrds.feature.detail.presentation.model.commentBadges
+import com.app.mrds.feature.detail.presentation.model.countDescendantReplies
+import com.app.mrds.feature.detail.presentation.model.previewRootComments
 
 /**
- * 评论区（MRDS Complete §C / wide-comments / replies）：
- * - 宽屏右侧 438dp 面板；header「评论 N」+「最热」+ close X；
- * - 条目：圆形首字头像（柔和底色轮换）、昵称、正文 15.5sp、时间 + 「N 条回复 >」，细线分隔；
- * - 回复二级展开（path 栈），逐层返回保留每层滚动位置；
- * - 只有读取能力：无后端的发布输入框、点赞、回复动作全部隐藏（详见交付报告）。
+ * 无头像高密度评论区（DESIGN_SPEC §1）：
+ * - 宽屏右侧 438dp 面板；header「评论 N」+「最热/最新」排序 + close；
+ * - 昵称 + 徽标 + 同行右侧时间、紧凑正文、递归总回复数入口；
+ * - 根评论默认预览前 3 条并可展开/收起；回复按 path 栈逐级进入并保留每层滚动位置；
+ * - 只有读取能力：无后端的发布输入框、点赞、回复动作全部隐藏。
  */
 @Composable
 internal fun CommentsPane(
@@ -64,12 +73,18 @@ internal fun CommentsPane(
 ) {
     var path by remember(comments) { mutableStateOf(emptyList<String>()) }
     var newest by remember { mutableStateOf(false) }
+    var expandedRoots by rememberSaveable(comments) { mutableStateOf(false) }
     val levelStates = remember { mutableMapOf<String, LazyListState>() }
     val rootItems = comments?.items.orEmpty()
     val current = if (path.isEmpty()) null else findComment(rootItems, path.last())
     val baseItems = if (path.isEmpty()) rootItems else current?.children.orEmpty()
     val ordered = remember(baseItems, newest) {
         if (newest) baseItems.sortedByDescending { it.createdAt } else baseItems
+    }
+    val visibleItems = if (path.isEmpty()) {
+        previewRootComments(ordered, expandedRoots, limit = 3)
+    } else {
+        ordered
     }
     val stateKey = path.joinToString("/")
     val activeState = if (path.isEmpty()) listState else remember(stateKey) {
@@ -92,7 +107,10 @@ internal fun CommentsPane(
         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         when {
-            isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            isLoading && rootItems.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
                 CircularProgressIndicator()
             }
             comments == null || (path.isEmpty() && rootItems.isEmpty()) -> EmptyState(
@@ -104,33 +122,58 @@ internal fun CommentsPane(
                 icon = AppIcons.ChatBubble,
             )
             ordered.isEmpty() -> EmptyState(title = "还没有回复", icon = AppIcons.ChatBubble)
-            else -> LazyColumn(
-                state = activeState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                if (path.isNotEmpty() && current != null) {
-                    item(key = "original-${current.id}", contentType = "original") {
-                        OriginalComment(
-                            comment = current,
+            else -> Column(modifier = Modifier.fillMaxSize()) {
+                if (isLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    )
+                }
+                LazyColumn(
+                    state = activeState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    if (path.isNotEmpty() && current != null) {
+                        item(key = "original-${current.id}", contentType = "original") {
+                            OriginalComment(
+                                comment = current,
+                                postAuthor = postAuthor,
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = visibleItems,
+                        key = { _, c -> "c-${c.id}" },
+                        contentType = { _, _ -> "comment" },
+                    ) { index, comment ->
+                        CommentRow(
+                            comment = comment,
                             postAuthor = postAuthor,
-                            isCompact = isCompact,
+                            showDivider = index < visibleItems.lastIndex,
+                            onOpenReplies = { path = path + comment.id },
                         )
                     }
-                }
-                itemsIndexed(
-                    items = ordered,
-                    key = { _, c -> "c-${c.id}" },
-                    contentType = { _, _ -> "comment" },
-                ) { index, comment ->
-                    CommentRow(
-                        comment = comment,
-                        postAuthor = postAuthor,
-                        paletteIndex = index,
-                        isCompact = isCompact,
-                        showDivider = index < ordered.lastIndex,
-                        onOpenReplies = { path = path + comment.id },
-                    )
+                    if (path.isEmpty() && ordered.size > 3) {
+                        item(key = "__expand_roots__", contentType = "footer") {
+                            FilledTonalButton(
+                                onClick = { expandedRoots = !expandedRoots },
+                                modifier = Modifier
+                                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = if (expandedRoots) {
+                                        "收起讨论"
+                                    } else {
+                                        "展开全部 ${ordered.size} 条讨论"
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -152,44 +195,40 @@ private fun CommentsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .height(if (isCompact) 58.dp else 70.dp)
-            .padding(start = 24.dp, end = 15.dp),
+            .padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isReply) {
-            IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 AppIcon(AppIcons.ArrowBack, contentDescription = "返回上一级", modifier = Modifier.size(24.dp))
             }
+            Spacer(Modifier.width(4.dp))
         }
         Text(
             text = if (isReply) "回复" else "评论",
-            fontSize = 21.sp,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = colors.onSurface,
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = count.toString(),
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
-        Row(
+        TextButton(
+            onClick = onToggleSort,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onToggleSort)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .heightIn(min = 48.dp)
+                .semantics { selected = newest },
+            contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
-            AppIcon(AppIcons.Sort, contentDescription = null, modifier = Modifier.size(19.dp), tint = colors.onSurface)
-            Text(
-                text = if (newest) "最新" else "最热",
-                fontSize = 14.sp,
-                color = colors.onSurface,
-            )
+            AppIcon(AppIcons.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(text = if (newest) "最新" else "最热", style = MaterialTheme.typography.labelLarge)
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
             AppIcon(AppIcons.Close, contentDescription = "关闭评论", modifier = Modifier.size(24.dp))
         }
     }
@@ -199,15 +238,12 @@ private fun CommentsHeader(
 private fun OriginalComment(
     comment: PostComment,
     postAuthor: String?,
-    isCompact: Boolean,
 ) {
     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         CommentRow(
             comment = comment,
             postAuthor = postAuthor,
-            paletteIndex = 0,
-            isCompact = isCompact,
-            showDivider = false,
+            showDivider = true,
             onOpenReplies = null,
         )
     }
@@ -217,29 +253,27 @@ private fun OriginalComment(
 private fun CommentRow(
     comment: PostComment,
     postAuthor: String?,
-    paletteIndex: Int,
-    isCompact: Boolean,
     showDivider: Boolean,
     onOpenReplies: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = if (isCompact) 20.dp else 24.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = if (isCompact) 16.dp else 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 14.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            CommentAvatar(name = comment.author, paletteIndex = paletteIndex, isCompact = isCompact)
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+    val badges = commentBadges(comment, postAuthor)
+    val totalReplies = countDescendantReplies(comment)
+    val time = comment.createdLabel?.takeIf { it.isNotBlank() }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = comment.author?.takeIf { it.isNotBlank() } ?: "匿名",
+                        style = MaterialTheme.typography.labelLarge,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
@@ -247,60 +281,41 @@ private fun CommentRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    val isAuthor = postAuthor != null && comment.author == postAuthor
-                    if (isAuthor) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(shape = RoundedCornerShape(4.dp), color = colors.primaryContainer) {
-                            Text(
-                                text = "作者",
-                                fontSize = 11.sp,
-                                color = colors.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    if (comment.isTop) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(text = "置顶", fontSize = 11.sp, color = colors.primary)
+                    if (badges.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        CommentBadgeRow(badges = badges)
                     }
                 }
-                Text(
-                    text = comment.text,
-                    fontSize = if (isCompact) 15.sp else 15.5.sp,
-                    lineHeight = ((if (isCompact) 15f else 15.5f) * 1.75f).sp,
-                    color = colors.onSurface,
-                    modifier = Modifier.padding(top = if (isCompact) 4.dp else 6.dp),
-                )
-                Row(
-                    modifier = Modifier.padding(top = if (isCompact) 8.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(17.dp),
+                if (time != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = time,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text(
+                text = comment.text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, lineHeight = 21.sp),
+                color = colors.onSurface,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+            if (onOpenReplies != null && totalReplies > 0) {
+                TextButton(
+                    onClick = onOpenReplies,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    val time = comment.createdLabel?.takeIf { it.isNotBlank() }
-                    if (time != null) {
-                        Text(text = time, fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    }
-                    if (onOpenReplies != null && comment.children.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .clickable(onClick = onOpenReplies),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "${comment.children.size} 条回复",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.primary,
-                            )
-                            AppIcon(
-                                AppIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    Text(text = "$totalReplies 条回复", style = MaterialTheme.typography.labelLarge)
+                    AppIcon(
+                        symbol = AppIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
@@ -311,30 +326,40 @@ private fun CommentRow(
 }
 
 @Composable
-private fun CommentAvatar(name: String?, paletteIndex: Int, isCompact: Boolean) {
-    val size = if (isCompact) 34.dp else 37.dp
-    val palette = avatarPalette()
-    val colors = palette[paletteIndex % palette.size]
-    Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(colors.first),
-        contentAlignment = Alignment.Center,
+private fun CommentBadgeRow(badges: List<CommentBadge>) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = name?.trim()?.firstOrNull()?.toString() ?: "匿",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.second,
-        )
+        badges.forEach { badge ->
+            val (container, content) = badgeColors(badge)
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = container,
+                contentColor = content,
+            ) {
+                Text(
+                    text = commentBadgeLabel(badge),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+        }
     }
 }
 
-private fun avatarPalette(): List<Pair<Color, Color>> = listOf(
-    Color(0xFFB8EFDD) to Color(0xFF054B3D),
-    Color(0xFFF6E2CD) to Color(0xFF7E512A),
-    Color(0xFFDCE6FF) to Color(0xFF45577F),
-    Color(0xFFF3DBE4) to Color(0xFF784757),
-    Color(0xFFE6EAC9) to Color(0xFF596328),
-)
+@Composable
+private fun badgeColors(badge: CommentBadge): Pair<Color, Color> {
+    val colors = MaterialTheme.colorScheme
+    return when (badge) {
+        CommentBadge.AUTHOR, CommentBadge.OFFICIAL -> colors.primaryContainer to colors.onPrimaryContainer
+        CommentBadge.TOP -> colors.secondaryContainer to colors.onSecondaryContainer
+        CommentBadge.GOD -> colors.tertiaryContainer to colors.onTertiaryContainer
+        CommentBadge.SYSTEM -> colors.surfaceContainerHigh to colors.onSurfaceVariant
+    }
+}
 
 private fun findComment(nodes: List<PostComment>, id: String): PostComment? {
     for (node in nodes) {

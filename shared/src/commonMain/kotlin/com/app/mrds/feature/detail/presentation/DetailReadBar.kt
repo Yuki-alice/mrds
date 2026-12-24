@@ -2,7 +2,6 @@ package com.app.mrds.feature.detail.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,12 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,12 +36,11 @@ import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 
 /**
- * 详情 readbar（MRDS Complete §C）：
- * 宽屏 70dp / 手机 49dp（专注阅读 61/58）。
- * 左：返回箭头 + 频道名（primary 15sp）；向下滚动进入 deep 后显示文章标题（.reader.deep）。
- * 右：评论、字号 TT、专注阅读（仅手机 readbar 有）、更多。
- * 专注阅读只剩返回（退出专注）、TT、更多。
+ * 详情阅读顶栏：左侧返回 + 频道/滚动标题；右侧只放收藏、字号和更多菜单。
+ * 评论、稍后看、专注主入口集中在底部悬浮工具栏，避免上下两层重复图标。
+ * [showCommentAction] 仅为旧调用方保留签名兼容，顶栏不再重复绘制评论大图标。
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun DetailReadBar(
     state: DetailUiState,
@@ -86,7 +81,7 @@ internal fun DetailReadBar(
             ReadbarAction(
                 icon = AppIcons.ArrowBack,
                 contentDescription = if (isFocus) "退出专注阅读" else "返回",
-                iconSize = if (isFocus) 23 else 22,
+                iconSize = if (isFocus) 23.dp else 22.dp,
                 onClick = {
                     if (isFocus) onAction(DetailUiAction.ToggleFullscreen) else onAction(DetailUiAction.NavigateBack)
                 },
@@ -122,24 +117,17 @@ internal fun DetailReadBar(
             }
             if (isFocus || (!deep && state.detail?.categories.isNullOrEmpty())) Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!isFocus && showCommentAction) {
-                    ReadbarAction(
-                        icon = AppIcons.ChatBubble,
-                        contentDescription = "评论",
-                        iconSize = 22,
-                        onClick = { onAction(DetailUiAction.ToggleComments) },
+                IconButton(onClick = { onAction(DetailUiAction.ToggleFavorite) }) {
+                    AppIcon(
+                        symbol = AppIcons.Bookmark,
+                        contentDescription = if (state.isFavorite) "取消收藏" else "收藏",
+                        filled = state.isFavorite,
+                        tint = if (state.isFavorite) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 DetailTypeSizeMenu(state = state, onAction = onAction)
-                if (isCompact && !isFocus) {
-                    ReadbarAction(
-                        icon = AppIcons.OpenInFull,
-                        contentDescription = "专注阅读",
-                        iconSize = 21,
-                        onClick = { onAction(DetailUiAction.ToggleFullscreen) },
-                    )
-                }
-                DetailMoreMenu(state = state, onAction = onAction)
+                DetailMoreMenu(state = state, isFocus = isFocus, onAction = onAction)
             }
         }
         if (!isFocus && deep) {
@@ -156,17 +144,11 @@ internal fun DetailReadBar(
 private fun ReadbarAction(
     icon: AppIcons,
     contentDescription: String,
-    iconSize: Int,
+    iconSize: Dp,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        AppIcon(icon, contentDescription = contentDescription, modifier = Modifier.size(iconSize.dp))
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        AppIcon(icon, contentDescription = contentDescription, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -178,11 +160,8 @@ private fun DetailTypeSizeMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Box(
-            modifier = Modifier.size(42.dp).clip(CircleShape).clickable(role = Role.Button) { expanded = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(AppIcons.FormatSize, "阅读样式", Modifier.size(23.dp))
+        IconButton(onClick = { expanded = true }) {
+            AppIcon(AppIcons.FormatSize, "阅读样式", modifier = Modifier.size(23.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             listOf(14 to "小号", 16 to "默认", 18 to "大号", 20 to "特大号").forEach { (size, label) ->
@@ -198,24 +177,22 @@ private fun DetailTypeSizeMenu(
     }
 }
 
-/** 「更多」：照 flow.js 的 more 弹层，仅复用已有能力（收藏、稍后看、下载、评论）。 */
+/** 次级入口集中在此：专注切换、稍后看、三种下载与评论开关（收藏已有顶栏/底栏直达按钮）。 */
 @Composable
 private fun DetailMoreMenu(
     state: DetailUiState,
+    isFocus: Boolean,
     onAction: (DetailUiAction) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Box(
-            modifier = Modifier.size(42.dp).clip(CircleShape).clickable(role = Role.Button) { expanded = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(AppIcons.MoreHoriz, "更多操作", Modifier.size(23.dp))
+        IconButton(onClick = { expanded = true }) {
+            AppIcon(AppIcons.MoreHoriz, "更多操作", modifier = Modifier.size(23.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text(if (state.isFavorite) "取消收藏" else "收藏文章") },
-                onClick = { expanded = false; onAction(DetailUiAction.ToggleFavorite) },
+                text = { Text(if (isFocus) "退出专注阅读" else "专注阅读") },
+                onClick = { expanded = false; onAction(DetailUiAction.ToggleFullscreen) },
             )
             DropdownMenuItem(
                 text = { Text(if (state.isWatchLater) "移出稍后看" else "稍后看") },
@@ -223,18 +200,22 @@ private fun DetailMoreMenu(
             )
             DropdownMenuItem(
                 text = { Text("下载整帖") },
+                leadingIcon = { AppIcon(AppIcons.Description, null) },
                 onClick = { expanded = false; onAction(DetailUiAction.DownloadFullPost) },
             )
             DropdownMenuItem(
                 text = { Text("仅下载视频") },
+                leadingIcon = { AppIcon(AppIcons.VideoLibrary, null) },
                 onClick = { expanded = false; onAction(DetailUiAction.DownloadVideosOnly) },
             )
             DropdownMenuItem(
                 text = { Text("仅下载图片") },
+                leadingIcon = { AppIcon(AppIcons.Image, null) },
                 onClick = { expanded = false; onAction(DetailUiAction.DownloadImagesOnly) },
             )
             DropdownMenuItem(
-                text = { Text("查看评论") },
+                text = { Text(if (state.commentsOpen) "关闭评论" else "查看评论") },
+                leadingIcon = { AppIcon(AppIcons.ChatBubble, null) },
                 onClick = { expanded = false; onAction(DetailUiAction.ToggleComments) },
             )
         }

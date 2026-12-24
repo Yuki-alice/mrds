@@ -28,6 +28,7 @@ internal fun DetailRoute(
     onFullscreenChanged: (Boolean) -> Unit,
     onOpenTopic: (TopicKind, slug: String, title: String) -> Unit,
     onCommentsOpenChanged: (Boolean) -> Unit = {},
+    onOpenPost: ((postId: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: DetailViewModel = koinViewModel(
         key = "detail-$postId",
@@ -84,5 +85,6 @@ internal fun DetailRoute(
             viewModel.onAction(action)
         },
         modifier = modifier,
+        onOpenPost = onOpenPost,
     )
 }
