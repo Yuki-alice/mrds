@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,8 +26,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -305,7 +309,13 @@ private fun SettingsDirectoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(19.dp),
     ) {
-        AppIcon(section.designIcon, contentDescription = null, filled = selected, modifier = Modifier.size(24.dp), tint = colors.primary)
+        AppIcon(
+            section.designIcon,
+            contentDescription = null,
+            filled = selected,
+            modifier = Modifier.size(24.dp),
+            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 section.designLabel,
@@ -465,8 +475,8 @@ private fun AppearanceContent(
     )
     SettingDivider()
     SettingSwitchRow(
-        title = "封面取色",
-        subtitle = "阅读时用封面色点缀工具栏和按钮",
+        title = "阅读点缀色",
+        subtitle = "按文章为阅读页按钮和工具栏切换柔和点缀色",
         checked = prefs.detailCoverDynamicColor,
         onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(detailCoverDynamicColor = checked) }) },
     )
@@ -503,7 +513,7 @@ private fun ReadingContent(
     SettingDivider()
     SettingOptionRow(
         label = "宽屏正文最大行宽",
-        options = listOf(600 to "600", 680 to "680", 720 to "720", 760 to "760"),
+        options = listOf(600 to "600 dp", 640 to "640 dp", 680 to "680 dp", 720 to "720 dp"),
         selected = prefs.maxLineWidthDp,
         onSelect = { width -> onAction(SettingsUiAction.UpdatePrefs { it.copy(maxLineWidthDp = width) }) },
         compact = compact,
@@ -670,24 +680,8 @@ private fun SettingValueRow(label: String, value: String) {
 
 /** 带箭头的设置行：点开跳转到对应的功能页（例如「已下载内容」→ 下载中心）。 */
 @Composable
-private fun SettingLinkRow(label: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), fontSize = 15.sp)
-        Text(value, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        AppIcon(
-            AppIcons.ChevronRight,
-            contentDescription = null,
-            modifier = Modifier.padding(start = 6.dp).size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+internal fun SettingLinkRow(label: String, value: String, onClick: () -> Unit) {
+    SettingLinkRowContent(title = label, subtitle = null, value = value, icon = null, onClick = onClick)
 }
 
 private fun String.networkErrorLabel(): String = when (this) {
@@ -894,6 +888,9 @@ private fun SettingSwitchRow(
     }
 }
 
+internal fun shouldStackSettingChoiceLabel(compact: Boolean, availableWidthDp: Dp): Boolean =
+    compact || availableWidthDp < 520.dp
+
 @Composable
 private fun <T> SettingOptionRow(
     label: String,
@@ -902,96 +899,125 @@ private fun <T> SettingOptionRow(
     onSelect: (T) -> Unit,
     compact: Boolean,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            label,
-            Modifier.weight(1f),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        SettingChoiceGroup(options = options, selected = selected, onSelect = onSelect, compact = compact)
-    }
-}
-
-@Composable
-private fun <T> SettingChoiceGroup(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    compact: Boolean,
-) {
-    Row(
-        Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, (value, label) ->
-            val chosen = value == selected
-            val shape = when {
-                chosen -> RoundedCornerShape(24.dp)
-                options.size == 1 -> RoundedCornerShape(24.dp)
-                index == 0 -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 5.dp, bottomEnd = 5.dp)
-                index == options.lastIndex -> RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 22.dp, bottomEnd = 22.dp)
-                else -> RoundedCornerShape(5.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val labelStyle = MaterialTheme.typography.bodyLarge
+        val labelColor = MaterialTheme.colorScheme.onSurface
+        if (shouldStackSettingChoiceLabel(compact, maxWidth)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Text(
+                    label,
+                    fontSize = labelStyle.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    color = labelColor,
+                )
+                Spacer(Modifier.height(10.dp))
+                SettingChoiceGroup(
+                    options = options,
+                    selected = selected,
+                    onSelect = onSelect,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            Surface(
-                selected = chosen,
-                onClick = { onSelect(value) },
-                shape = shape,
-                color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.height(38.dp),
+        } else {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    Modifier.padding(horizontal = if (compact) 10.dp else 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (chosen) {
-                        AppIcon(AppIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                        label,
-                        fontSize = if (compact) 13.sp else 14.sp,
-                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    label,
+                    Modifier.weight(1f),
+                    fontSize = labelStyle.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    color = labelColor,
+                )
+                SettingChoiceGroup(
+                    options = options,
+                    selected = selected,
+                    onSelect = onSelect,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SettingLinkRow(
+internal fun <T> SettingChoiceGroup(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
+        options.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                icon = {},
+                label = {
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SettingLinkRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
     icon: AppIcons? = null,
 ) {
+    SettingLinkRowContent(
+        title = title,
+        subtitle = subtitle.ifBlank { null },
+        value = null,
+        icon = icon,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun SettingLinkRowContent(
+    title: String,
+    subtitle: String?,
+    value: String?,
+    icon: AppIcons?,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .padding(vertical = 12.dp)
-            .heightIn(min = 60.dp),
+            .clickable(onClick = onClick, role = Role.Button)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(19.dp),
     ) {
         if (icon != null) {
-            AppIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            AppIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-            if (subtitle.isNotBlank()) {
+            if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (value != null) {
+            Text(value, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AppIcon(
+            AppIcons.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

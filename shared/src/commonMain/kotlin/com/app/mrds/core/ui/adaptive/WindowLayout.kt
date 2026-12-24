@@ -1,7 +1,5 @@
 package com.app.mrds.core.ui.adaptive
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,11 +16,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -29,14 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.window.core.layout.WindowSizeClass
@@ -210,134 +208,79 @@ internal fun AdaptiveNavShell(
     }
 }
 
-/** 82dp wide navigation rail: destination icon in a pill plus its 12sp label. */
+/** 82dp wide navigation rail built on official M3 rail/item semantics and active-indicator motion. */
 @Composable
 private fun NavigationRailColumn(
     currentDestination: TopDestination,
     downloadBadgeCount: Int,
     onSelectDestination: (TopDestination) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .width(NavRailWidth)
-            .fillMaxHeight()
-            .background(ThemeExtras.workspace)
-            .padding(top = 25.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(23.dp),
+    NavigationRail(
+        modifier = Modifier.width(NavRailWidth).fillMaxHeight(),
+        containerColor = ThemeExtras.workspace,
+        windowInsets = WindowInsets.statusBars,
     ) {
+        Spacer(Modifier.height(20.dp))
         TopDestination.entries.forEach { destination ->
-            RailDestination(
-                destination = destination,
-                selected = currentDestination == destination,
-                badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
-                onClick = { onSelectDestination(destination) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun RailDestination(
-    destination: TopDestination,
-    selected: Boolean,
-    badgeCount: Int,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .width(NavRailWidth)
-            .clickable(onClick = onClick, role = Role.Tab)
-            .semantics { this.selected = selected }
-            .padding(vertical = 1.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(56.dp)
-                .height(34.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(if (selected) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            DestinationIcon(
-                destination = destination,
+            val selected = currentDestination == destination
+            NavigationRailItem(
                 selected = selected,
-                badgeCount = badgeCount,
-                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                contentDescription = destination.label,
-                iconSize = 24,
+                onClick = { onSelectDestination(destination) },
+                icon = {
+                    DestinationIcon(
+                        destination = destination,
+                        selected = selected,
+                        badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
+                        contentDescription = null,
+                        iconSize = 24,
+                    )
+                },
+                label = {
+                    Text(
+                        text = destination.label,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                },
+                alwaysShowLabel = true,
             )
         }
-        Text(
-            text = destination.label,
-            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            lineHeight = 14.sp,
-        )
     }
 }
 
-/** Compact bottom navigation: 3 destinations, selected icon sits in a soft green pill. */
+/** Compact bottom navigation using the official M3 NavigationBar and its window insets. */
 @Composable
 private fun PrimaryBottomBar(
     currentDestination: TopDestination,
     downloadBadgeCount: Int,
     onSelectDestination: (TopDestination) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
+    NavigationBar(
         modifier = Modifier.fillMaxWidth(),
-        color = colors.surfaceBright,
-        shadowElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
-            androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant, thickness = 1.dp)
-            Row(
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TopDestination.entries.forEach { destination ->
-                    val selected = currentDestination == destination
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(onClick = { onSelectDestination(destination) }, role = Role.Tab)
-                            .semantics { this.selected = selected },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(60.dp)
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            DestinationIcon(
-                                destination = destination,
-                                selected = selected,
-                                badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
-                                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                                contentDescription = destination.label,
-                                iconSize = 24,
-                            )
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = destination.label,
-                            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
+        TopDestination.entries.forEach { destination ->
+            val selected = currentDestination == destination
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectDestination(destination) },
+                icon = {
+                    DestinationIcon(
+                        destination = destination,
+                        selected = selected,
+                        badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
+                        contentDescription = null,
+                        iconSize = 24,
+                    )
+                },
+                label = {
+                    Text(
+                        text = destination.label,
+                        maxLines = 1,
+                    )
+                },
+                alwaysShowLabel = true,
+            )
         }
     }
 }

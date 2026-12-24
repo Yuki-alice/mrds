@@ -39,6 +39,7 @@ import com.app.mrds.core.model.ThemeAccent
 import com.app.mrds.core.model.ThemeMode
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.AppShapeTokens
 import com.app.mrds.core.ui.theme.appColorScheme
 
 /**
@@ -57,7 +58,7 @@ internal fun ThemePicker(
     val light = appColorScheme(false, dynamicColor, amoledBlack, accent = accent)
     val dark = appColorScheme(true, dynamicColor, amoledBlack, accent = accent)
     val colors = MaterialTheme.colorScheme
-    val cardShape = RoundedCornerShape(if (compact) 10.dp else 14.dp)
+    val cardShape = AppShapeTokens.card
 
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
@@ -79,7 +80,7 @@ internal fun ThemePicker(
                         .clip(cardShape)
                         .then(
                             if (active) {
-                                Modifier.border(3.dp, colors.primary, cardShape)
+                                Modifier.border(2.dp, colors.primary, cardShape)
                             } else {
                                 Modifier.border(1.dp, colors.outlineVariant, cardShape)
                             },

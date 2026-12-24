@@ -75,7 +75,7 @@ data class AppPreferences(
     val floatingNavBar: Boolean = false,
     val feedCardMode: FeedCardMode = FeedCardMode.COMPACT,
     val bodyTextSizeSp: Int = 16,
-    val maxLineWidthDp: Int = 720,
+    val maxLineWidthDp: Int = 640,
     val anchorRestoreMode: AnchorRestoreMode = AnchorRestoreMode.BANNER,
     val tallImageDoubleTapScale: Float = 2.5f,
     val videoResumeMode: VideoResumeMode = VideoResumeMode.ASK_WITH_RESTART_HINT,
