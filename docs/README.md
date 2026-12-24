@@ -1,6 +1,6 @@
 # 文档导航
 
-最后审阅：2026-12-21 · 审阅记录见 [DOCS_REVIEW.md](DOCS_REVIEW.md)
+最后审阅：2026-12-24 · 历史审阅记录见 [DOCS_REVIEW.md](DOCS_REVIEW.md)
 
 本目录是 Mrds 的设计与验证文档。项目入口、界面预览和构建方法先看根目录的 [README.md](../README.md)。
 
@@ -13,7 +13,8 @@
 5. [CORE_VALIDATION.md](CORE_VALIDATION.md) — 核心验证记录与可复现命令。
 6. [NETWORK_VALIDATION.md](NETWORK_VALIDATION.md) — 线路发现与导航的实网计时、回归。
 7. [ROADMAP.md](ROADMAP.md) — 首版交付计划（2026-12-13 的计划快照）。
-8. [SKILLS-RECOMMENDATIONS.md](SKILLS-RECOMMENDATIONS.md) — Agent Skills 选型调研（2026-12-12 的调研快照）。
+8. [UI_NEXT_PHASE_PLAN.md](UI_NEXT_PHASE_PLAN.md) — 第三阶段 UI/UX 任务计划（截图矩阵、取色、我的/下载、桌面交互与真机验收）。
+9. [SKILLS-RECOMMENDATIONS.md](SKILLS-RECOMMENDATIONS.md) — Agent Skills 选型调研（2026-12-12 的调研快照）。
 
 ## 文档一览
 
@@ -21,7 +22,8 @@
 | --- | --- | --- |
 | [README.md](../README.md) | 2026-12-21 | 项目入口、功能、截图、构建/测试命令 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | v1.6 基线，2026-12-21 校对 | 架构设计基线（长期有效） |
-| [DESIGN_SPEC.md](DESIGN_SPEC.md) | 2026-12-14 基线，2026-12-21 更新 | UI/UX 与客户端设计规格（当前实现的视觉基准） |
+| [DESIGN_SPEC.md](DESIGN_SPEC.md) | 2026-12-14 基线，2026-12-24 同步实现 | UI/UX 与客户端设计规格（当前实现的视觉基准） |
+| [UI_NEXT_PHASE_PLAN.md](UI_NEXT_PHASE_PLAN.md) | 2026-12-24 | 第三阶段 UI/UX 任务拆解、依赖波次与验收门禁 |
 | [UI_GUIDELINES.md](UI_GUIDELINES.md) | 2026-12-19 | 前端组件约定与验证命令 |
 | [CORE_VALIDATION.md](CORE_VALIDATION.md) | 2026-12-13 起，含 2026-12-21 macOS 补记 | 核心验证记录（证据清单） |
 | [NETWORK_VALIDATION.md](NETWORK_VALIDATION.md) | 2026-12-14 | 网络与导航验证记录 |
