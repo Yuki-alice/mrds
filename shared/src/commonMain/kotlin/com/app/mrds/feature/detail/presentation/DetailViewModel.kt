@@ -5,6 +5,7 @@ import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
+import com.app.mrds.core.domain.LocalPlaybackUriResolver
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.AnchorRestoreMode
 import com.app.mrds.core.model.ArchiveAsset
@@ -37,6 +38,7 @@ internal class DetailViewModel(
     initialCoverUrl: String?,
     openCommentsInitially: Boolean,
     private val archiveFileSystem: ArchiveFileSystem? = null,
+    private val localPlaybackUriResolver: LocalPlaybackUriResolver? = null,
 ) : BaseViewModel<DetailUiAction, DetailUiState, DetailUiEffect>(
     DetailUiState(
         postId = postId,
@@ -394,7 +396,7 @@ internal class DetailViewModel(
     private fun handleVideoClick(mediaId: String, fallbackUrl: String) {
         viewModelScope.launch {
             val asset = currentState.offlineAssets[mediaId]?.takeUnless { it.kind == ArchiveAssetKind.IMAGE }
-            val resolvedUri = asset?.let { resolveOfflinePath(it) }?.toFileUri() ?: fallbackUrl
+            val resolvedUri = asset?.let { resolveOfflineVideoUri(it) } ?: fallbackUrl
             if (resolvedUri.isBlank()) {
                 sendEffect(DetailUiEffect.ShowMessage("暂无可播放的视频源"))
                 return@launch
@@ -471,6 +473,12 @@ internal class DetailViewModel(
         } catch (_: Exception) {
             null
         }
+    }
+
+    private suspend fun resolveOfflineVideoUri(asset: ArchiveAsset): String? {
+        val absolutePath = resolveOfflinePath(asset) ?: return null
+        return localPlaybackUriResolver?.overrideLocalVideoUri(absolutePath, asset.kind == ArchiveAssetKind.VIDEO_HLS)
+            ?: absolutePath.toFileUri()
     }
 
     fun selectVideoSourceUrl(video: PostBlock.Video): String {

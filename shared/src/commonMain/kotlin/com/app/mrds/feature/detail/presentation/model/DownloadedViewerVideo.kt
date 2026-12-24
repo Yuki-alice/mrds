@@ -4,4 +4,5 @@ package com.app.mrds.feature.detail.presentation.model
 internal data class DownloadedViewerVideo(
     val mediaId: String,
     val absolutePath: String,
+    val playbackUri: String? = null,
 )

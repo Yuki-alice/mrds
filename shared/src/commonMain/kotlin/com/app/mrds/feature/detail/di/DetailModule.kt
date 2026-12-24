@@ -18,6 +18,7 @@ internal val detailModule = module {
             initialCoverUrl = initialCoverUrl,
             openCommentsInitially = openComments,
             archiveFileSystem = get(),
+            localPlaybackUriResolver = getOrNull(),
         )
     }
     viewModel { (postId: String, mediaId: String, isVideo: Boolean) ->
@@ -29,6 +30,7 @@ internal val detailModule = module {
             postId = postId,
             mediaId = mediaId,
             isVideo = isVideo,
+            localPlaybackUriResolver = getOrNull(),
         )
     }
 }

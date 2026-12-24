@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.app.mrds.core.domain.ArchiveFileSystem
 import com.app.mrds.core.domain.DownloadRepository
 import com.app.mrds.core.domain.LibraryRepository
+import com.app.mrds.core.domain.LocalPlaybackUriResolver
 import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.ArchiveAsset
 import com.app.mrds.core.model.ArchiveAssetKind
@@ -27,6 +28,7 @@ internal class DownloadedMediaViewerViewModel(
     private val postId: String,
     mediaId: String,
     isVideo: Boolean,
+    private val localPlaybackUriResolver: LocalPlaybackUriResolver? = null,
 ) : BaseViewModel<DownloadedMediaViewerUiAction, DownloadedMediaViewerUiState, DownloadedMediaViewerUiEffect>(
     DownloadedMediaViewerUiState(postId = postId, mediaId = mediaId, isVideo = isVideo),
 ) {
@@ -109,7 +111,7 @@ internal class DownloadedMediaViewerViewModel(
                     .toMutableList()
                     .apply {
                         if (none { it.mediaId == asset.mediaId }) {
-                            add(DownloadedViewerVideo(asset.mediaId, absolutePath))
+                            add(DownloadedViewerVideo(asset.mediaId, absolutePath, playableUri(asset, absolutePath)))
                         }
                     }
                     .toList()
@@ -154,13 +156,13 @@ internal class DownloadedMediaViewerViewModel(
             if (asset.kind == ArchiveAssetKind.IMAGE || block.mediaId in ordered) return@forEach
             val path = runCatching { archiveFileSystem.resolveAbsolutePath(asset.relativePath) }.getOrNull()
                 ?: return@forEach
-            ordered[asset.mediaId] = DownloadedViewerVideo(asset.mediaId, path)
+            ordered[asset.mediaId] = DownloadedViewerVideo(asset.mediaId, path, playableUri(asset, path))
         }
         assets.values.forEach { asset ->
             if (asset.kind == ArchiveAssetKind.IMAGE || asset.mediaId in ordered) return@forEach
             val path = runCatching { archiveFileSystem.resolveAbsolutePath(asset.relativePath) }.getOrNull()
                 ?: return@forEach
-            ordered[asset.mediaId] = DownloadedViewerVideo(asset.mediaId, path)
+            ordered[asset.mediaId] = DownloadedViewerVideo(asset.mediaId, path, playableUri(asset, path))
         }
         return ordered.values.toList()
     }
@@ -195,6 +197,10 @@ internal class DownloadedMediaViewerViewModel(
             }
         }
     }
+
+    private fun playableUri(asset: ArchiveAsset, absolutePath: String): String? =
+        localPlaybackUriResolver?.overrideLocalVideoUri(absolutePath, asset.kind == ArchiveAssetKind.VIDEO_HLS)
+            ?: absolutePath.toFileUri()
 
     private suspend fun loadCheckpointPosition(mediaId: String): Long = runCatching {
         libraryRepository.getPlaybackCheckpoint(currentState.postId, mediaId)?.positionMs

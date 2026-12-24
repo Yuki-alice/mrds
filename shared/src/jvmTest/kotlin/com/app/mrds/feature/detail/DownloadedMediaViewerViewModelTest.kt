@@ -1,6 +1,7 @@
 package com.app.mrds.feature.detail.presentation
 
 import com.app.mrds.core.domain.LibraryRepository
+import com.app.mrds.core.domain.LocalPlaybackUriResolver
 import com.app.mrds.core.model.ArchiveAsset
 import com.app.mrds.core.model.ArchiveAssetKind
 import com.app.mrds.core.model.AppPreferences
@@ -65,6 +66,34 @@ class DownloadedMediaViewerViewModelTest {
         assertEquals("C:/archives/100/videos/v1/index.m3u8", state.absolutePath)
         assertTrue(state.isVideo)
         assertEquals(listOf("v1"), state.videos.map { it.mediaId })
+    }
+
+    @Test
+    fun appliesLocalPlaybackUriResolverForHlsAndFallsBackForMp4() = runTest {
+        val downloads = FakeDetailDownloadRepository().apply {
+            offlinePost = OfflinePostContent(
+                post = sampleVideoDetail,
+                assets = mapOf(
+                    "v1" to videoAsset("v1", ArchiveAssetKind.VIDEO_HLS),
+                    "v2" to videoAsset("v2", ArchiveAssetKind.VIDEO_MP4),
+                ),
+                archivedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+            )
+        }
+        val vm = createViewModel(
+            downloads,
+            RecordingLibraryRepository(),
+            localPlaybackUriResolver = LocalPlaybackUriResolver { path, isHls ->
+                if (isHls) "http://127.0.0.1:54321/d1/index.m3u8" else null
+            },
+        )
+        advanceUntilIdle()
+
+        val videos = vm.state.value.videos
+        val hls = videos.first { it.mediaId == "v1" }
+        val mp4 = videos.first { it.mediaId == "v2" }
+        assertEquals("http://127.0.0.1:54321/d1/index.m3u8", hls.playbackUri)
+        assertTrue(mp4.playbackUri?.startsWith("file:") == true)
     }
 
     @Test
@@ -227,6 +256,7 @@ class DownloadedMediaViewerViewModelTest {
         library: LibraryRepository,
         mediaId: String = "v1",
         isVideo: Boolean = true,
+        localPlaybackUriResolver: LocalPlaybackUriResolver? = null,
     ) = DownloadedMediaViewerViewModel(
         downloadRepository = downloads,
         archiveFileSystem = FakeArchiveFileSystem(),
@@ -235,6 +265,7 @@ class DownloadedMediaViewerViewModelTest {
         postId = "100",
         mediaId = mediaId,
         isVideo = isVideo,
+        localPlaybackUriResolver = localPlaybackUriResolver,
     )
 
     private fun videoAsset(mediaId: String, kind: ArchiveAssetKind) = ArchiveAsset(

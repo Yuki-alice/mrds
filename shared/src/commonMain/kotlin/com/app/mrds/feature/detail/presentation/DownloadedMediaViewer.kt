@@ -323,6 +323,7 @@ private fun DownloadedVideoViewer(
         DownloadedVideoPlayer(
             mediaId = mediaId,
             path = path,
+            playbackUri = state.videos.firstOrNull { it.mediaId == mediaId }?.playbackUri,
             title = state.title,
             startPositionMs = state.videoStartPositionMs,
             onBack = onBack,
@@ -335,13 +336,14 @@ private fun DownloadedVideoViewer(
 private fun DownloadedVideoPlayer(
     mediaId: String,
     path: String,
+    playbackUri: String?,
     title: String,
     startPositionMs: Long,
     onBack: () -> Unit,
     onAction: (DownloadedMediaViewerUiAction) -> Unit,
 ) {
     val player = rememberMediampPlayer()
-    val uri = remember(path) { path.toFileUri() }
+    val uri = remember(path, playbackUri) { playbackUri ?: path.toFileUri() }
     var reloadToken by remember(mediaId) { mutableStateOf(0) }
 
     VideoPlaybackConnection(
