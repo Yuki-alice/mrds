@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,7 +71,7 @@ internal fun DetailVideoBlock(
             onDownload = { onAction(DetailUiAction.DownloadVideo(block.mediaId)) },
             modifier = modifier,
         )
-        state.videoFullscreen -> Surface(
+        player != null && state.videoFullscreen -> Surface(
             modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(detailVideoCorner(isCompact))),
             shape = RoundedCornerShape(detailVideoCorner(isCompact)),
             color = Color.Black,
@@ -93,7 +95,42 @@ internal fun DetailVideoBlock(
             cornerRadius = detailVideoCorner(isCompact),
             modifier = modifier,
         )
-        else -> Unit
+        else -> VideoPreparingCard(
+            isCompact = isCompact,
+            cornerRadius = detailVideoCorner(isCompact),
+            onClose = { onAction(DetailUiAction.CloseVideoPlayer) },
+            modifier = modifier,
+        )
+    }
+}
+
+/** Native runtime or player instance is still being prepared: visible loading card with cancel. */
+@Composable
+private fun VideoPreparingCard(
+    isCompact: Boolean,
+    cornerRadius: Dp,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Color(0xFF080909)),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+        Surface(
+            onClick = onClose,
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.55f),
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AppIcon(AppIcons.Close, contentDescription = "关闭播放器", tint = Color.White)
+            }
+        }
     }
 }
 

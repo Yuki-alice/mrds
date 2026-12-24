@@ -82,7 +82,6 @@ internal fun VideoPlayerBox(
 ) {
     val playerState by player.state.collectAsState()
     val properties by player.mediaProperties.collectAsState()
-    val position by player.currentPositionMillis.collectAsState()
     val durationMs = properties?.durationMillis ?: 0L
     var restartHintVisible by remember(showRestartHint) { mutableStateOf(showRestartHint) }
     var controlsVisible by remember { mutableStateOf(true) }
@@ -224,10 +223,9 @@ internal fun VideoPlayerBox(
                     Text("从头播放")
                 }
             }
-            VideoControlBar(
+            VideoPositionedControlBar(
                 player = player,
                 state = playerState,
-                positionMs = position,
                 durationMs = durationMs,
                 isFullscreen = false,
                 downloadTask = downloadTask,
@@ -251,4 +249,32 @@ internal fun VideoPlayerBox(
             }
         }
     }
+}
+
+/** Isolates high-frequency position ticks to the control bar; player surface and root never recompose for them. */
+@Composable
+internal fun VideoPositionedControlBar(
+    player: MediampPlayer,
+    state: PlayerState,
+    durationMs: Long,
+    isFullscreen: Boolean,
+    downloadTask: DownloadTask?,
+    onToggleFullscreen: () -> Unit,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+    showDownload: Boolean = true,
+) {
+    val position by player.currentPositionMillis.collectAsState()
+    VideoControlBar(
+        player = player,
+        state = state,
+        positionMs = position,
+        durationMs = durationMs,
+        isFullscreen = isFullscreen,
+        downloadTask = downloadTask,
+        onToggleFullscreen = onToggleFullscreen,
+        onDownload = onDownload,
+        modifier = modifier,
+        showDownload = showDownload,
+    )
 }

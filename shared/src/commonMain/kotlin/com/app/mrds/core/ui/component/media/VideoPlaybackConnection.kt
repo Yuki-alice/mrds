@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import com.app.mrds.core.media.configureMediaPlayerNetworkTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.combine
@@ -35,6 +36,7 @@ internal fun VideoPlaybackConnection(
             return@LaunchedEffect
         }
         try {
+            configureMediaPlayerNetworkTimeout(player)
             player.playUri(uri = uri, playWhenReady = true, startPositionMillis = startPositionMs)
         } catch (e: CancellationException) {
             throw e

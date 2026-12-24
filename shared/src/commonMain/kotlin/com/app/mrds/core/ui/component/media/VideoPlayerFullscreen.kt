@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +74,7 @@ internal fun VideoPlayerFullscreenDialog(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     onSaveCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
+    showDownload: Boolean = true,
 ) {
     Dialog(
         onDismissRequest = onExitFullscreen,
@@ -87,6 +90,7 @@ internal fun VideoPlayerFullscreenDialog(
                 onRetry = onRetry,
                 onClose = onClose,
                 onSaveCheckpoint = onSaveCheckpoint,
+                showDownload = showDownload,
             )
         }
     }
@@ -103,10 +107,10 @@ internal fun VideoPlayerFullscreenContent(
     onClose: () -> Unit,
     onSaveCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
     showTopBar: Boolean = true,
+    showDownload: Boolean = true,
 ) {
     val playerState by player.state.collectAsState()
     val properties by player.mediaProperties.collectAsState()
-    val position by player.currentPositionMillis.collectAsState()
     val durationMs = properties?.durationMillis ?: 0L
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsEpoch by remember { mutableStateOf(0) }
@@ -205,6 +209,7 @@ internal fun VideoPlayerFullscreenContent(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .fillMaxWidth()
+                        .statusBarsPadding()
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -244,17 +249,16 @@ internal fun VideoPlayerFullscreenContent(
                     AppIcon(AppIcons.PlayArrow, filled = true, contentDescription = "播放", tint = Color.White, modifier = Modifier.size(44.dp))
                 }
             }
-            VideoControlBar(
+            VideoPositionedControlBar(
                 player = player,
                 state = playerState,
-                positionMs = position,
                 durationMs = durationMs,
                 isFullscreen = true,
                 downloadTask = downloadTask,
                 onToggleFullscreen = onExitFullscreen,
                 onDownload = onDownload,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                showDownload = downloadTask != null,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                showDownload = showDownload,
             )
         }
         seekPreviewMs?.let { preview ->

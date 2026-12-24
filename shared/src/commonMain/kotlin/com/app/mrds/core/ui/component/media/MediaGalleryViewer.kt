@@ -6,30 +6,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -39,9 +55,14 @@ import com.app.mrds.core.ui.component.rememberArticleZoomState
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
+import com.github.panpf.zoomimage.CoilZoomState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.readBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** A page of the reusable gallery: an article image URL or a local archive image path. */
 sealed interface GalleryImage {
@@ -73,6 +94,7 @@ internal fun MediaGalleryViewer(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     onDownload: ((Int) -> Unit)? = null,
+    doubleTapScale: Float = 2.5f,
 ) {
     if (images.isEmpty()) return
     val pagerState = rememberPagerState(
@@ -80,8 +102,16 @@ internal fun MediaGalleryViewer(
         pageCount = { images.size },
     )
     val scope = rememberCoroutineScope()
+    val zoomStates = remember { mutableStateMapOf<Int, CoilZoomState>() }
+    val thumbnailListState = rememberLazyListState()
 
-    Box(modifier.fillMaxSize().background(GalleryBackdrop)) {
+    LaunchedEffect(pagerState.currentPage, images.size) {
+        if (images.size > 1) {
+            thumbnailListState.animateScrollToItem(pagerState.currentPage)
+        }
+    }
+
+    Box(modifier.fillMaxSize().background(GalleryBackdrop).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 22.dp)) {
             // .topbar: 88dp 高，返回箭头 + 索引 + 右侧下载
             Row(
@@ -113,21 +143,31 @@ internal fun MediaGalleryViewer(
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    val zoomState = rememberArticleZoomState(imageLoader, doubleTapScale)
+                    LaunchedEffect(page, zoomState) { zoomStates[page] = zoomState }
                     when (val image = images[page]) {
                         is GalleryImage.Remote -> ArticleZoomImage(
                             address = image.url,
                             loader = imageLoader,
                             contentDescription = image.contentDescription,
                             modifier = Modifier.fillMaxSize(),
+                            doubleTapScale = doubleTapScale,
+                            zoomState = zoomState,
                         )
                         is GalleryImage.Local -> LocalGalleryImage(
                             path = image.absolutePath,
                             imageLoader = imageLoader,
                             contentDescription = image.contentDescription,
                             modifier = Modifier.fillMaxSize(),
+                            doubleTapScale = doubleTapScale,
+                            zoomState = zoomState,
                         )
                     }
                 }
+                GalleryZoomControls(
+                    zoomStateProvider = { zoomStates[pagerState.currentPage] },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                )
                 if (images.size > 1) {
                     IconButton(
                         onClick = {
@@ -153,17 +193,25 @@ internal fun MediaGalleryViewer(
             }
 
             if (images.size > 1) {
-                // .strip: 73×54 缩略图，圆角 5，选中白描边（outline 2 + offset 3）
-                Row(
+                // .strip: 73×54 缩略图，圆角 5，选中白描边（outline 2 + offset 3）；多图时可横向滑动
+                LazyRow(
+                    state = thumbnailListState,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
-                    images.forEachIndexed { index, image ->
+                    itemsIndexed(
+                        items = images,
+                        key = { index, image ->
+                            val id = when (image) {
+                                is GalleryImage.Remote -> image.url
+                                is GalleryImage.Local -> image.absolutePath
+                            }
+                            "$index-$id"
+                        },
+                    ) { index, image ->
                         val selected = index == pagerState.currentPage
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 6.dp)
                                 .size(width = 73.dp, height = 54.dp)
                                 .clip(RoundedCornerShape(5.dp))
                                 .then(
@@ -186,6 +234,58 @@ internal fun MediaGalleryViewer(
     }
 }
 
+/** 全屏阅读器的缩放控制条：只在本小组件内读取缩放比例，避免整页随缩放重排。 */
+@Composable
+private fun GalleryZoomControls(
+    zoomStateProvider: () -> CoilZoomState?,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val zoomState = zoomStateProvider()
+    val scale = zoomState?.zoomable?.userTransform?.scaleX ?: 1f
+    val buttonColors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xD9212322))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(
+            onClick = { scope.launch { zoomState?.zoomable?.scaleBy(1f / 1.35f) } },
+            colors = buttonColors,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "缩小图片" },
+        ) {
+            Text(text = "−", fontSize = 22.sp, textAlign = TextAlign.Center)
+        }
+        Text(
+            text = "${(scale * 100).roundToInt()}%",
+            color = Color.White,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 56.dp),
+        )
+        TextButton(
+            onClick = { scope.launch { zoomState?.zoomable?.scaleBy(1.35f) } },
+            colors = buttonColors,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "放大图片" },
+        ) {
+            Text(text = "+", fontSize = 20.sp, textAlign = TextAlign.Center)
+        }
+        TextButton(
+            onClick = { zoomState?.zoomable?.reset() },
+            colors = buttonColors,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "还原图片" },
+        ) {
+            Text(text = "还原", fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 @Composable
 private fun GalleryThumbnail(
     image: GalleryImage,
@@ -202,7 +302,9 @@ private fun GalleryThumbnail(
         )
         is GalleryImage.Local -> {
             val bytes by produceState<ByteArray?>(initialValue = null, image.absolutePath) {
-                value = runCatching { PlatformFile(image.absolutePath).readBytes() }.getOrNull()
+                value = runCatching {
+                    withContext(Dispatchers.IO) { PlatformFile(image.absolutePath).readBytes() }
+                }.getOrNull()
             }
             val data = bytes
             if (data != null) {
@@ -224,9 +326,13 @@ private fun LocalGalleryImage(
     imageLoader: ArticleImageLoader,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    doubleTapScale: Float = 2.5f,
+    zoomState: CoilZoomState? = null,
 ) {
     val bytes by produceState<ByteArray?>(initialValue = null, path) {
-        value = runCatching { PlatformFile(path).readBytes() }.getOrNull()
+        value = runCatching {
+            withContext(Dispatchers.IO) { PlatformFile(path).readBytes() }
+        }.getOrNull()
     }
     if (bytes == null) {
         Box(modifier, contentAlignment = Alignment.Center) {
@@ -234,11 +340,12 @@ private fun LocalGalleryImage(
         }
         return
     }
+    val resolvedZoomState = zoomState ?: rememberArticleZoomState(imageLoader, doubleTapScale)
     CoilZoomAsyncImage(
         model = bytes,
         imageLoader = imageLoader.coil,
         contentDescription = contentDescription,
         modifier = modifier,
-        zoomState = rememberArticleZoomState(imageLoader),
+        zoomState = resolvedZoomState,
     )
 }

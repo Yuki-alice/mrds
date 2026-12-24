@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,17 +14,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -50,7 +57,10 @@ import com.app.mrds.feature.detail.presentation.model.DownloadedViewerImage
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.readBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -111,7 +121,7 @@ internal fun DownloadedMediaViewerScreen(
                     }
                 }
                 state.isVideo -> {
-                    DownloadedVideoViewer(state = state, onBack = onBack)
+                    DownloadedVideoViewer(state = state, onBack = onBack, onAction = onAction)
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -132,6 +142,35 @@ internal fun DownloadedMediaViewerScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                    }
+                    if (state.videos.size > 1) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 64.dp, start = 12.dp, end = 12.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = ThemeExtras.semantic.mediaScrim,
+                        ) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = state.videos,
+                                    key = { _, video -> video.mediaId },
+                                ) { index, video ->
+                                    FilterChip(
+                                        selected = video.mediaId == state.mediaId,
+                                        onClick = {
+                                            onAction(DownloadedMediaViewerUiAction.SelectVideo(video.mediaId))
+                                        },
+                                        label = { Text("视频 ${index + 1}") },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -155,11 +194,23 @@ private fun DownloadedImageGallery(
     val startIndex = state.initialIndex.coerceIn(0, images.lastIndex)
     val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { images.size })
     val scope = rememberCoroutineScope()
+    val thumbnailListState = rememberLazyListState()
+
+    LaunchedEffect(pagerState.currentPage) {
+        if (images.size > 1) {
+            thumbnailListState.animateScrollToItem(pagerState.currentPage)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             images.getOrNull(page)?.let { image ->
-                LocalZoomPhoto(image.absolutePath, imageLoader, Modifier.fillMaxSize())
+                LocalZoomPhoto(
+                    path = image.absolutePath,
+                    imageLoader = imageLoader,
+                    modifier = Modifier.fillMaxSize(),
+                    doubleTapScale = state.tallImageDoubleTapScale,
+                )
             }
         }
         Row(
@@ -181,15 +232,21 @@ private fun DownloadedImageGallery(
             )
         }
         if (images.size > 1) {
-            Row(
+            LazyRow(
+                state = thumbnailListState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(bottom = 22.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                images.forEachIndexed { index, image ->
+                itemsIndexed(
+                    items = images,
+                    key = { index, image -> "${image.mediaId}-$index" },
+                ) { index, image ->
                     val chosen = index == pagerState.currentPage
                     Box(
                         Modifier
@@ -210,9 +267,16 @@ private fun DownloadedImageGallery(
 }
 
 @Composable
-private fun LocalZoomPhoto(path: String, imageLoader: ArticleImageLoader, modifier: Modifier = Modifier) {
+private fun LocalZoomPhoto(
+    path: String,
+    imageLoader: ArticleImageLoader,
+    modifier: Modifier = Modifier,
+    doubleTapScale: Float = 2.5f,
+) {
     val bytes by produceState<ByteArray?>(initialValue = null, path) {
-        value = runCatching { PlatformFile(path).readBytes() }.getOrNull()
+        value = runCatching {
+            withContext(Dispatchers.IO) { PlatformFile(path).readBytes() }
+        }.getOrNull()
     }
     if (bytes == null) {
         Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) }
@@ -223,14 +287,16 @@ private fun LocalZoomPhoto(path: String, imageLoader: ArticleImageLoader, modifi
         imageLoader = imageLoader.coil,
         contentDescription = null,
         modifier = modifier,
-        zoomState = rememberArticleZoomState(imageLoader),
+        zoomState = rememberArticleZoomState(imageLoader, doubleTapScale),
     )
 }
 
 @Composable
 private fun GalleryThumbnail(path: String, imageLoader: ArticleImageLoader) {
     val bytes by produceState<ByteArray?>(initialValue = null, path) {
-        value = runCatching { PlatformFile(path).readBytes() }.getOrNull()
+        value = runCatching {
+            withContext(Dispatchers.IO) { PlatformFile(path).readBytes() }
+        }.getOrNull()
     }
     if (bytes == null) {
         Box(Modifier.fillMaxSize().background(Color(0x22FFFFFF)))
@@ -249,29 +315,59 @@ private fun GalleryThumbnail(path: String, imageLoader: ArticleImageLoader) {
 private fun DownloadedVideoViewer(
     state: DownloadedMediaViewerUiState,
     onBack: () -> Unit,
+    onAction: (DownloadedMediaViewerUiAction) -> Unit,
 ) {
     val path = state.absolutePath ?: return
+    val mediaId = state.mediaId
+    key(mediaId) {
+        DownloadedVideoPlayer(
+            mediaId = mediaId,
+            path = path,
+            title = state.title,
+            startPositionMs = state.videoStartPositionMs,
+            onBack = onBack,
+            onAction = onAction,
+        )
+    }
+}
+
+@Composable
+private fun DownloadedVideoPlayer(
+    mediaId: String,
+    path: String,
+    title: String,
+    startPositionMs: Long,
+    onBack: () -> Unit,
+    onAction: (DownloadedMediaViewerUiAction) -> Unit,
+) {
     val player = rememberMediampPlayer()
     val uri = remember(path) { path.toFileUri() }
-    var reloadToken by remember(path) { mutableStateOf(0) }
+    var reloadToken by remember(mediaId) { mutableStateOf(0) }
 
     VideoPlaybackConnection(
         player = player,
         uri = uri,
-        startPositionMs = 0L,
+        startPositionMs = startPositionMs,
         reloadToken = reloadToken,
-        onCheckpoint = { _, _ -> },
-        onClearCheckpoint = {},
+        onCheckpoint = { positionMs, playing ->
+            onAction(DownloadedMediaViewerUiAction.SaveVideoCheckpoint(mediaId, positionMs, playing))
+        },
+        onClearCheckpoint = {
+            onAction(DownloadedMediaViewerUiAction.ClearVideoCheckpoint(mediaId))
+        },
     )
     VideoPlayerFullscreenContent(
         player = player,
-        title = state.title,
+        title = title,
         downloadTask = null,
         onExitFullscreen = onBack,
         onDownload = {},
         onRetry = { reloadToken += 1 },
         onClose = onBack,
-        onSaveCheckpoint = { _, _ -> },
+        onSaveCheckpoint = { positionMs, playing ->
+            onAction(DownloadedMediaViewerUiAction.SaveVideoCheckpoint(mediaId, positionMs, playing))
+        },
         showTopBar = false,
+        showDownload = false,
     )
 }

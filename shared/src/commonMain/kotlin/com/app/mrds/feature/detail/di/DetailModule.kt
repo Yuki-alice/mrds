@@ -24,6 +24,8 @@ internal val detailModule = module {
         DownloadedMediaViewerViewModel(
             downloadRepository = get(),
             archiveFileSystem = get(),
+            libraryRepository = get(),
+            preferencesRepository = get(),
             postId = postId,
             mediaId = mediaId,
             isVideo = isVideo,

@@ -1,6 +1,7 @@
 package com.app.mrds.core.ui.component
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
@@ -14,6 +15,7 @@ import com.github.panpf.zoomimage.CoilZoomState
 import com.github.panpf.zoomimage.compose.coil.CoilComposeSubsamplingImageGenerator
 import com.github.panpf.zoomimage.rememberCoilZoomState
 import com.github.panpf.zoomimage.subsampling.SubsamplingImageGenerateResult
+import com.github.panpf.zoomimage.zoom.FixedScalesCalculator
 import kotlinx.collections.immutable.persistentListOf
 
 /** Coil handles the bounded preview. ZoomImage opens the same decrypted entry for detailed tiles. */
@@ -24,22 +26,32 @@ internal fun ArticleZoomImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     previewSize: Int = 1280,
-    zoomState: CoilZoomState = rememberArticleZoomState(loader),
+    zoomState: CoilZoomState? = null,
+    doubleTapScale: Float = 2.5f,
 ) {
     val request = remember(loader, address, previewSize) { loader.request(address, previewSize) }
+    val resolvedZoomState = zoomState ?: rememberArticleZoomState(loader, doubleTapScale)
     CoilZoomAsyncImage(
         model = request,
         imageLoader = loader.coil,
         contentDescription = contentDescription,
         modifier = modifier,
-        zoomState = zoomState,
+        zoomState = resolvedZoomState,
     )
 }
 
 @Composable
-internal fun rememberArticleZoomState(loader: ArticleImageLoader): CoilZoomState {
+internal fun rememberArticleZoomState(
+    loader: ArticleImageLoader,
+    doubleTapScale: Float = 2.5f,
+): CoilZoomState {
     val generators = remember(loader) { persistentListOf(ArticleSubsamplingGenerator(loader)) }
-    return rememberCoilZoomState(subsamplingImageGenerators = generators)
+    val state = rememberCoilZoomState(subsamplingImageGenerators = generators)
+    val scale = doubleTapScale.coerceIn(1.5f, 4.0f)
+    LaunchedEffect(state, scale) {
+        state.zoomable.setScalesCalculator(FixedScalesCalculator(scale))
+    }
+    return state
 }
 
 private data class ArticleSubsamplingGenerator(
