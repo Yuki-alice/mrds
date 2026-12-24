@@ -42,7 +42,7 @@ Mrds 是一款面向 Android 和桌面的图文视频阅读器，使用 Kotlin M
 
 </details>
 
-以上截图由 Windows 上的 Compose 组件使用示例数据和本地图片离屏渲染，手机布局为 400 × 872，宽屏布局为 1360 × 888。点击截图可查看原图。
+以上截图由桌面 JVM 上的 Compose 组件离屏渲染，使用混合真实长度分布的合成数据与程序生成的多层风景封面（不含外部摄影素材或水印），手机布局为 400 × 872，宽屏布局为 1360 × 888。点击截图可查看原图。
 
 ## 功能
 
@@ -115,7 +115,7 @@ adb install -r .\androidApp\build\outputs\apk\debug\androidApp-debug.apk
 .\gradlew.bat :shared:jvmTest --tests "com.app.mrds.design.*" --rerun
 ```
 
-[DesignShotsTest](shared/src/jvmTest/kotlin/com/app/mrds/design/DesignShotsTest.kt) 将截图写入 `shared/build/design-shots/`。默认使用程序生成的占位图。想使用自己的照片，可在运行前将 10 张 JPEG 文件以 `0.jpg` 至 `9.jpg` 命名，放进该目录下的 `input/`。README 使用的[截图](docs/screenshots/)独立存放，运行测试不会覆盖它们。
+[DesignShotsTest](shared/src/jvmTest/kotlin/com/app/mrds/design/DesignShotsTest.kt) 将截图写入 `shared/build/design-shots/`。默认使用程序生成的多层风景画封面。想使用自己的照片，可在运行前将 10 张 JPEG 文件以 `0.jpg` 至 `9.jpg` 命名，放进该目录下的 `input/`。README 使用的[截图](docs/screenshots/)独立存放，运行测试不会覆盖它们。
 
 ## 工程结构
 
