@@ -2,13 +2,12 @@ package com.app.mrds.core.ui.component.media
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import com.app.mrds.core.media.configureMediaPlayerNetworkTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -27,10 +26,7 @@ internal fun VideoPlaybackConnection(
     onCheckpoint: (positionMs: Long, playing: Boolean) -> Unit,
     onClearCheckpoint: () -> Unit,
 ) {
-    val latestOnCheckpoint by rememberUpdatedState(onCheckpoint)
-    val latestOnClearCheckpoint by rememberUpdatedState(onClearCheckpoint)
-
-    LaunchedEffect(uri, startPositionMs, reloadToken) {
+    LaunchedEffect(player, uri, startPositionMs, reloadToken) {
         if (uri == null) {
             player.stopPlayback()
             return@LaunchedEffect
@@ -46,25 +42,42 @@ internal fun VideoPlaybackConnection(
     }
 
     if (uri != null) {
+        // Bind callbacks to this media session's LaunchedEffect instead of rememberUpdatedState:
+        // when uri changes or becomes null, composition swaps the callback reference before the
+        // old effect's finally block runs, which would write the old position into the new mediaId.
         LaunchedEffect(player, uri) {
+            // Track last observed values for this uri only: after playUri switches the shared player to the next
+            // video, reading player.currentPositionMillis in finally can read the next video's reset position.
+            var lastPositionMs = player.currentPositionMillis.value
+            var lastPlaying = player.state.value.playWhenReady
+            var lastStatus: MediaStatus = player.state.value.mediaStatus
             try {
                 combine(player.state, player.currentPositionMillis) { playerState, position ->
-                    val bucket = if (playerState.playWhenReady) position / 5_000 else position
-                    Triple(playerState.mediaStatus, playerState.playWhenReady, bucket)
-                }.distinctUntilChanged().collect { (status, playWhenReady, _) ->
-                    when (status) {
-                        MediaStatus.Ended -> latestOnClearCheckpoint()
-                        MediaStatus.Ready -> latestOnCheckpoint(
-                            player.currentPositionMillis.value,
-                            playWhenReady,
-                        )
-                        else -> Unit
-                    }
+                    Triple(playerState.mediaStatus, playerState.playWhenReady, position)
                 }
+                    .onEach { sample ->
+                        lastStatus = sample.first
+                        lastPlaying = sample.second
+                        lastPositionMs = sample.third
+                    }
+                    .distinctUntilChangedBy { sample ->
+                        Triple(
+                            sample.first,
+                            sample.second,
+                            if (sample.second) sample.third / 5_000L else sample.third,
+                        )
+                    }
+                    .collect { sample ->
+                        when (sample.first) {
+                            MediaStatus.Ended -> onClearCheckpoint()
+                            MediaStatus.Ready -> onCheckpoint(sample.third, sample.second)
+                            else -> Unit
+                        }
+                    }
             } finally {
                 withContext(NonCancellable) {
-                    if (player.state.value.mediaStatus == MediaStatus.Ready) {
-                        latestOnCheckpoint(player.currentPositionMillis.value, player.state.value.playWhenReady)
+                    if (lastStatus is MediaStatus.Ready) {
+                        onCheckpoint(lastPositionMs, lastPlaying)
                     }
                 }
             }

@@ -48,8 +48,18 @@ internal class AndroidMediaDownloadEngine(
 
         ArchiveAssetKind.VIDEO_HLS -> withContext(Dispatchers.IO) {
             store.ensureDiskSpace(MIN_FREE_BYTES)
-            val downloadId = store.enqueueHls(request.postId, request.mediaId, request.sourceUrl, foreground = true)
+            val storeId = toStoreDownloadId(request.taskId)
+            val previousState = storeId?.let { store.getDownload(it)?.state }
+            var downloadId = store.enqueueHls(request.postId, request.mediaId, request.sourceUrl, foreground = true)
+            if (previousState == Download.STATE_FAILED) {
+                downloadId = resetFailedMedia3Download(downloadId) {
+                    store.enqueueHls(request.postId, request.mediaId, request.sourceUrl, foreground = true)
+                }
+            }
+            // A paused Media3 download persists stopReason in its own DB and stays STOPPED until resumed.
+            store.resume(downloadId, foreground = true)
             awaitDownloadCompletion(downloadId, onProgress)
+            awaitPersistedCompletion(downloadId)
             val playlistFile = File(fileSystem.resolveAbsolutePath(request.targetRelativePath))
             val targetDir = requireNotNull(playlistFile.parentFile).apply { mkdirs() }
             val manifest = store.exportArchiveFromCache(request.postId, request.mediaId, downloadId, targetDir)
@@ -66,8 +76,17 @@ internal class AndroidMediaDownloadEngine(
 
         ArchiveAssetKind.VIDEO_MP4 -> withContext(Dispatchers.IO) {
             store.ensureDiskSpace(MIN_FREE_BYTES)
-            val downloadId = store.enqueueMp4(request.postId, request.mediaId, request.sourceUrl, foreground = true)
+            val storeId = toStoreDownloadId(request.taskId)
+            val previousState = storeId?.let { store.getDownload(it)?.state }
+            var downloadId = store.enqueueMp4(request.postId, request.mediaId, request.sourceUrl, foreground = true)
+            if (previousState == Download.STATE_FAILED) {
+                downloadId = resetFailedMedia3Download(downloadId) {
+                    store.enqueueMp4(request.postId, request.mediaId, request.sourceUrl, foreground = true)
+                }
+            }
+            store.resume(downloadId, foreground = true)
             awaitDownloadCompletion(downloadId, onProgress)
+            awaitPersistedCompletion(downloadId)
             val targetFile = File(fileSystem.resolveAbsolutePath(request.targetRelativePath))
             val mp4File = store.exportMp4FromCache(request.postId, request.mediaId, downloadId, targetFile)
             EngineDownloadResult(
@@ -94,11 +113,37 @@ internal class AndroidMediaDownloadEngine(
         ArticleArchiveVerifier.verify(dir).valid
     }
 
+    private suspend fun awaitPersistedCompletion(downloadId: String) {
+        // snapshot() prefers DownloadManager.currentDownloads (in-memory), which reaches COMPLETED before
+        // Media3's SQLite downloadIndex commit. Export helpers read downloadIndex, so wait until it catches up.
+        val deadline = android.os.SystemClock.elapsedRealtime() + 10_000L
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (store.getDownload(downloadId)?.state == Download.STATE_COMPLETED) return
+            delay(80L)
+        }
+        throw IOException("Media3 download index did not persist COMPLETED for $downloadId")
+    }
+
+    private suspend fun resetFailedMedia3Download(
+        downloadId: String,
+        reEnqueue: suspend () -> String,
+    ): String {
+        // Failed Media3 entities are not restarted by setStopReason(NONE); remove only the failed entity while
+        // cached segments stay in SimpleCache, then enqueue again once DownloadManager has processed removal.
+        store.remove(downloadId, foreground = true)
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5_000L
+        while (store.getDownload(downloadId) != null && android.os.SystemClock.elapsedRealtime() < deadline) {
+            delay(100L)
+        }
+        return reEnqueue()
+    }
+
     private suspend fun awaitDownloadCompletion(
         downloadId: String,
         onProgress: suspend (bytesDownloaded: Long, totalBytes: Long?) -> Unit,
     ) {
         var lastBytes = -1L
+        var stoppedSinceMs: Long? = null
         while (true) {
             val snapshot = store.snapshot(downloadId)
             if (snapshot != null) {
@@ -111,7 +156,15 @@ internal class AndroidMediaDownloadEngine(
                     Download.STATE_COMPLETED -> return
                     Download.STATE_FAILED -> throw IOException("Media3 download failed (reason=${snapshot.failureReason})")
                     Download.STATE_REMOVING -> throw IOException("Media3 download removed")
-                    Download.STATE_STOPPED -> throw IOException("Media3 download stopped (reason=${snapshot.stopReason})")
+                    Download.STATE_STOPPED -> {
+                        // Async sendSetStopReason intents may lag behind enqueue in a freshly started DownloadService.
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val since = stoppedSinceMs ?: now.also { stoppedSinceMs = it }
+                        if (now - since > 5_000L) {
+                            throw IOException("Media3 download stopped (reason=${snapshot.stopReason})")
+                        }
+                    }
+                    else -> stoppedSinceMs = null
                 }
             }
             delay(250L)
