@@ -119,10 +119,14 @@ internal fun AppNavigation(
     val activeBackStack = stacks.getValue(selectedTab)
     val top = activeBackStack.last()
     val splitMode = windowLayout.splitFor(feedCardMode)
-    // 只有首页直接打开的文章与首页组成分栏，搜索或话题详情返回原结果页。
-    val split = selectedTab == TopDestination.FEED && activeBackStack.size == 2 &&
-        splitMode != DetailSplitMode.NONE &&
-        top is PostDetailRoute && !detailImmersiveFullscreen && !detailCommentsOpen
+    // 根为首页的文章链与首页组成分栏；搜索、话题或下载来源的详情返回各自原结果页。
+    val split = shouldShowFeedDetailSplit(
+        tab = selectedTab,
+        backStack = activeBackStack,
+        splitMode = splitMode,
+        immersiveFullscreen = detailImmersiveFullscreen,
+        commentsOpen = detailCommentsOpen,
+    )
     val decorated = stacks.mapValues { (tab, stack) ->
         val provider = appEntryProvider(
             backStack = stack,
@@ -132,8 +136,12 @@ internal fun AppNavigation(
             onOpenDetail = { postId, title, coverUrl ->
                 val route = PostDetailRoute(postId, title, coverUrl)
                 detailCommentsOpen = false
-                if (split && tab == TopDestination.FEED) replaceOrPushDetail(stack, route)
-                else stack.add(route)
+                openSelectedDetail(stack, route, splitPreview = split && tab == TopDestination.FEED)
+            },
+            onOpenLinkedDetail = { postId ->
+                if (pushLinkedDetail(stack, PostDetailRoute(postId, "", null))) {
+                    detailCommentsOpen = false
+                }
             },
             onOpenDownloads = {
                 detailImmersiveFullscreen = false
@@ -279,6 +287,7 @@ private fun appEntryProvider(
     windowLayout: WindowLayout,
     onOpenSearch: () -> Unit,
     onOpenDetail: (postId: String, title: String, coverUrl: String?) -> Unit,
+    onOpenLinkedDetail: (postId: String) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenDownloadsFromSettings: () -> Unit = {},
     onOpenFavorites: () -> Unit,
@@ -333,6 +342,7 @@ private fun appEntryProvider(
             onFullscreenChanged = onFullscreenChanged,
             onCommentsOpenChanged = onCommentsOpenChanged,
             onOpenTopic = onOpenTopic,
+            onOpenPost = onOpenLinkedDetail,
         )
     }
     entry<DownloadDestRoute> {
@@ -395,17 +405,5 @@ private fun appEntryProvider(
 private fun popSafely(backStack: NavBackStack<NavKey>) {
     if (backStack.size > 1) {
         backStack.removeAt(backStack.lastIndex)
-    }
-}
-
-private fun replaceOrPushDetail(
-    backStack: NavBackStack<NavKey>,
-    route: PostDetailRoute,
-) {
-    val top = backStack.lastOrNull()
-    if (top is PostDetailRoute) {
-        backStack[backStack.lastIndex] = route
-    } else {
-        backStack.add(route)
     }
 }
