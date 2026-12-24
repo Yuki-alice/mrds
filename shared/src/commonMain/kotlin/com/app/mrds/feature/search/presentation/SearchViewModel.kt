@@ -3,6 +3,7 @@ package com.app.mrds.feature.search.presentation
 import androidx.lifecycle.viewModelScope
 import com.app.mrds.core.domain.ContentRepository
 import com.app.mrds.core.domain.PreferencesRepository
+import com.app.mrds.core.model.PostPage
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
@@ -19,6 +20,12 @@ internal class SearchViewModel(
 ) {
     private var activeSearchJob: Job? = null
     private var submittedQuery = ""
+    private var searchGeneration = 0L
+
+    private companion object {
+        const val MAX_INITIAL_COMBINED_PAGES = 8
+        const val MAX_LOAD_MORE_PAGES = 5
+    }
 
     init {
         viewModelScope.launch {
@@ -65,9 +72,19 @@ internal class SearchViewModel(
                 if (currentState.query.isNotBlank() || action.slug != null) {
                     executeSearch(currentState.query, selectedSlug = action.slug)
                 } else {
+                    searchGeneration++
                     activeSearchJob?.cancel()
+                    submittedQuery = ""
                     updateState {
-                        copy(isLoading = false, isLoadingMore = false, hasSearched = false, hasNextPage = false, results = emptyList())
+                        copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            hasSearched = false,
+                            currentPage = 1,
+                            hasNextPage = false,
+                            errorMessage = null,
+                            results = emptyList(),
+                        )
                     }
                 }
             }
@@ -86,84 +103,146 @@ internal class SearchViewModel(
     private fun executeSearch(query: String, selectedSlug: String?) {
         val trimmed = query.trim()
         if (trimmed.isBlank() && selectedSlug.isNullOrBlank()) return
+        val token = ++searchGeneration
         activeSearchJob?.cancel()
         submittedQuery = trimmed
+        val categoryName = selectedSlug?.let { slug ->
+            currentState.categories.firstOrNull { it.slug == slug }?.name
+        }
+        val combinedFilter = trimmed.isNotBlank() && !selectedSlug.isNullOrBlank()
         activeSearchJob = launchGuarded(
             onStart = {
-                updateState {
-                    copy(
-                        isLoading = true,
-                        isLoadingMore = false,
-                        hasNextPage = false,
-                        hasSearched = true,
-                        errorMessage = null,
-                    )
+                if (token == searchGeneration) {
+                    updateState {
+                        copy(
+                            isLoading = true,
+                            isLoadingMore = false,
+                            hasNextPage = false,
+                            hasSearched = true,
+                            errorMessage = null,
+                        )
+                    }
                 }
             },
             onError = { error ->
-                updateState {
-                    copy(
-                        isLoading = false,
-                        errorMessage = error.toUserMessage(),
-                    )
+                if (token == searchGeneration) {
+                    updateState {
+                        copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage = error.toUserMessage(),
+                        )
+                    }
                 }
             },
         ) {
             if (trimmed.isNotBlank()) {
                 preferencesRepository.addRecentSearch(trimmed)
             }
-            val page = if (trimmed.isNotBlank()) {
-                contentRepository.searchPosts(trimmed, page = 1)
-            } else {
-                contentRepository.getCategoryPage(requireNotNull(selectedSlug), page = 1)
+            var filteredItems = emptyList<PostSummary>()
+            var requestedPage = 1
+            var pagesRead = 0
+            var currentPage = 1
+            var nextAvailable = false
+            while (true) {
+                val page = fetchSearchPage(trimmed, selectedSlug, requestedPage)
+                if (token != searchGeneration) return@launchGuarded
+                pagesRead++
+                currentPage = page.pagination.current ?: requestedPage
+                nextAvailable = page.pagination.nextUrl != null
+                val seen = filteredItems.asSequence().map { it.id }.toHashSet()
+                val matches = filterResults(page.items, trimmed, selectedSlug, categoryName)
+                    .filter { seen.add(it.id) }
+                filteredItems = filteredItems + matches
+                requestedPage = currentPage + 1
+                if (!combinedFilter || filteredItems.isNotEmpty() || !nextAvailable || pagesRead >= MAX_INITIAL_COMBINED_PAGES) {
+                    break
+                }
             }
-            val filtered = filterResults(page.items, trimmed, selectedSlug)
+            if (token != searchGeneration) return@launchGuarded
             updateState {
                 copy(
-                    results = filtered,
-                    currentPage = page.pagination.current ?: 1,
-                    hasNextPage = page.pagination.nextUrl != null,
+                    results = filteredItems,
+                    currentPage = currentPage,
+                    hasNextPage = nextAvailable,
                     isLoading = false,
+                    isLoadingMore = false,
                     errorMessage = null,
                 )
             }
         }
     }
 
-    private fun filterResults(items: List<PostSummary>, query: String, slug: String?): List<PostSummary> {
+    private fun filterResults(
+        items: List<PostSummary>,
+        query: String,
+        slug: String?,
+        categoryName: String?,
+    ): List<PostSummary> {
         if (slug.isNullOrBlank() || query.isBlank()) return items
-        val name = currentState.categories.firstOrNull { it.slug == slug }?.name ?: return items
+        val label = categoryName ?: slug
         return items.filter { post ->
-            post.categories.any { it.equals(name, ignoreCase = true) || it.equals(slug, ignoreCase = true) }
+            post.categories.any { it.equals(label, ignoreCase = true) || it.equals(slug, ignoreCase = true) }
+        }
+    }
+
+    private suspend fun fetchSearchPage(query: String, slug: String?, page: Int): PostPage {
+        return if (query.isNotBlank()) {
+            contentRepository.searchPosts(query, page = page)
+        } else {
+            contentRepository.getCategoryPage(requireNotNull(slug), page = page)
         }
     }
 
     private fun loadNextPage() {
         val snapshot = currentState
         if (snapshot.isLoading || snapshot.isLoadingMore || !snapshot.hasNextPage) return
-        val nextPage = snapshot.currentPage + 1
+        val token = searchGeneration
         val trimmed = submittedQuery
         val selectedSlug = snapshot.selectedCategorySlug
         if (trimmed.isBlank() && selectedSlug.isNullOrBlank()) return
+        val categoryName = selectedSlug?.let { slug ->
+            currentState.categories.firstOrNull { it.slug == slug }?.name
+        }
 
+        activeSearchJob?.cancel()
+        updateState { copy(isLoadingMore = true, errorMessage = null) }
         activeSearchJob = launchGuarded(
-            onStart = { updateState { copy(isLoadingMore = true) } },
             onError = { error ->
-                updateState { copy(isLoadingMore = false) }
-                emitError(error)
+                if (token == searchGeneration) {
+                    updateState { copy(isLoadingMore = false) }
+                    emitError(error)
+                }
             },
         ) {
-            val page = if (trimmed.isNotBlank()) {
-                contentRepository.searchPosts(trimmed, page = nextPage)
-            } else {
-                contentRepository.getCategoryPage(requireNotNull(selectedSlug), page = nextPage)
+            val appended = mutableListOf<PostSummary>()
+            val knownIds = snapshot.results.map { it.id }.toMutableSet()
+            var pageNumber = snapshot.currentPage + 1
+            var currentPage = snapshot.currentPage
+            var nextAvailable = snapshot.hasNextPage
+            var pagesRead = 0
+            while (true) {
+                val page = fetchSearchPage(trimmed, selectedSlug, pageNumber)
+                if (token != searchGeneration) return@launchGuarded
+                pagesRead++
+                currentPage = page.pagination.current ?: pageNumber
+                nextAvailable = page.pagination.nextUrl != null
+                filterResults(page.items, trimmed, selectedSlug, categoryName).forEach { item ->
+                    if (knownIds.add(item.id)) appended.add(item)
+                }
+                pageNumber = currentPage + 1
+                if (appended.isNotEmpty() || !nextAvailable || pagesRead >= MAX_LOAD_MORE_PAGES) {
+                    break
+                }
             }
+            if (token != searchGeneration) return@launchGuarded
             updateState {
-                val existing = results.asSequence().map { it.id }.toHashSet()
+                val latestIds = results.map { it.id }.toHashSet()
+                val fresh = appended.filter { it.id !in latestIds }
                 copy(
-                    results = results + filterResults(page.items, trimmed, selectedSlug).filter { it.id !in existing },
-                    currentPage = page.pagination.current ?: nextPage,
-                    hasNextPage = page.pagination.nextUrl != null,
+                    results = results + fresh,
+                    currentPage = currentPage,
+                    hasNextPage = nextAvailable,
                     isLoadingMore = false,
                 )
             }

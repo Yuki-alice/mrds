@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,7 +91,7 @@ internal fun TopicListRoute(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.fillMaxWidth().widthIn(max = 980.dp)) {
+                Box(Modifier.widthIn(max = 980.dp).fillMaxWidth()) {
                     TopicTopBar(
                         phone = phone,
                         title = displayTitle,
@@ -105,65 +106,77 @@ internal fun TopicListRoute(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Box(Modifier.fillMaxWidth().widthIn(max = 980.dp).fillMaxHeight()) {
-                when {
-                    isLoading && items.isEmpty() -> PostListSkeleton()
-                    errorMessage != null && items.isEmpty() -> ErrorState(
-                        message = errorMessage.orEmpty(),
-                        onRetry = ::reload,
-                    )
-                    items.isEmpty() -> EmptyState(
-                        title = "暂无内容",
-                        actionLabel = "刷新",
-                        onAction = ::reload,
-                    )
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = sidePad, end = sidePad, bottom = 40.dp),
-                    ) {
-                        if (kind == TopicKind.CATEGORY && state.categories.isNotEmpty()) {
-                            item(key = "topic_choices") {
-                                TopicCategoryChoices(
-                                    categories = state.categories,
-                                    selectedSlug = state.selectedSlug,
-                                    onSelect = { viewModel.onAction(TopicUiAction.SelectCategory(it)) },
-                                )
-                            }
-                        }
-                        item(key = "topic_count") {
-                            Text(
-                                text = "${items.size} 篇文章",
-                                modifier = Modifier.padding(top = 26.dp, bottom = 8.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight(610),
+            Box(Modifier.widthIn(max = 980.dp).fillMaxWidth().fillMaxHeight()) {
+                Column(Modifier.fillMaxSize()) {
+                    if (kind == TopicKind.CATEGORY && state.categories.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = sidePad, vertical = 12.dp),
+                        ) {
+                            TopicCategoryChoices(
+                                categories = state.categories,
+                                selectedSlug = state.selectedSlug,
+                                onSelect = { viewModel.onAction(TopicUiAction.SelectCategory(it)) },
                             )
                         }
-                        itemsIndexed(items, key = { _, post -> post.id }) { index, post ->
-                            PostListRow(
-                                post = post,
-                                imageLoader = imageLoader,
-                                onClick = { onOpenPost(post.id, post.title, post.coverUrl) },
-                                style = if (phone) PostRowStyle.PHONE_PAGE else PostRowStyle.WIDE_PAGE,
-                                showDivider = index < items.lastIndex,
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            isLoading && items.isEmpty() -> PostListSkeleton()
+                            errorMessage != null && items.isEmpty() -> ErrorState(
+                                message = errorMessage.orEmpty(),
+                                onRetry = ::reload,
                             )
-                        }
-                        if (hasNextPage || isLoadingMore) {
-                            item(key = "__more__") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isLoadingMore) {
-                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        TextButton(
-                                            onClick = {
-                                                viewModel.onAction(TopicUiAction.Next)
-                                            },
+                            items.isEmpty() -> EmptyState(
+                                title = "暂无内容",
+                                actionLabel = "刷新",
+                                onAction = ::reload,
+                            )
+                            else -> LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = sidePad, end = sidePad, bottom = 40.dp),
+                            ) {
+                                item(key = "topic_count", contentType = "count") {
+                                    Text(
+                                        text = "${items.size} 篇文章",
+                                        modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight(610),
+                                    )
+                                }
+                                itemsIndexed(
+                                    items = items,
+                                    key = { _, post -> post.id },
+                                    contentType = { _, _ -> "post" },
+                                ) { index, post ->
+                                    PostListRow(
+                                        post = post,
+                                        imageLoader = imageLoader,
+                                        onClick = { onOpenPost(post.id, post.title, post.coverUrl) },
+                                        style = if (phone) PostRowStyle.PHONE_PAGE else PostRowStyle.WIDE_PAGE,
+                                        showDivider = index < items.lastIndex,
+                                    )
+                                }
+                                if (hasNextPage || isLoadingMore) {
+                                    item(key = "__more__", contentType = "footer") {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            Text("加载更多")
+                                            if (isLoadingMore) {
+                                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.onAction(TopicUiAction.Next)
+                                                    },
+                                                ) {
+                                                    Text("加载更多")
+                                                }
+                                            }
                                         }
                                     }
                                 }

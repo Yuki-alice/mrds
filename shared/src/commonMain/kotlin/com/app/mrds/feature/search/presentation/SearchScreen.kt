@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,8 +27,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -37,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +49,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +70,7 @@ import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.PostListRow
 import com.app.mrds.core.ui.component.PostListSkeleton
+import com.app.mrds.core.ui.theme.AppShapeTokens
 import com.app.mrds.core.ui.component.PostRowStyle
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
@@ -123,7 +133,7 @@ internal fun SearchScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.fillMaxWidth().widthIn(max = 980.dp)) {
+                Box(Modifier.widthIn(max = 980.dp).fillMaxWidth()) {
                     SearchTopBar(phone = phone, onBack = { onAction(SearchUiAction.NavigateBack) })
                 }
             }
@@ -133,7 +143,7 @@ internal fun SearchScreen(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Box(Modifier.fillMaxWidth().widthIn(max = 980.dp).fillMaxHeight()) {
+            Box(Modifier.widthIn(max = 980.dp).fillMaxWidth().fillMaxHeight()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = sidePad, end = sidePad, bottom = 40.dp),
@@ -168,7 +178,7 @@ internal fun SearchScreen(
                             item(key = "recent_empty") {
                                 EmptyState(
                                     title = "输入关键词或选择分类筛选",
-                                    subtitle = "支持按标题、标签、作者实时检索在线内容",
+                                    subtitle = "按回车或点「搜索」在线检索标题、标签、作者",
                                     icon = AppIcons.Search,
                                 )
                             }
@@ -206,11 +216,40 @@ internal fun SearchScreen(
                         }
                     } else if (state.results.isEmpty()) {
                         item(key = "empty") {
-                            EmptyState(
-                                title = "没有找到匹配内容",
-                                subtitle = "尝试更换关键词或清除分类过滤",
-                                icon = AppIcons.Search,
-                            )
+                            val canLoadMore = state.hasNextPage || state.isLoadingMore
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = if (canLoadMore) "当前已加载页暂无匹配" else "没有找到匹配内容",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = if (canLoadMore) {
+                                        "更多匹配可能还在后续页，可以继续加载查找"
+                                    } else {
+                                        "尝试更换关键词或清除分类过滤"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                when {
+                                    state.isLoadingMore -> CircularProgressIndicator(
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    state.hasNextPage -> FilledTonalButton(
+                                        onClick = { onAction(SearchUiAction.LoadNextPage) },
+                                    ) {
+                                        Text("继续加载")
+                                    }
+                                }
+                            }
                         }
                     } else {
                         item(key = "result_head") {
@@ -294,15 +333,28 @@ private fun SearchBox(
     onClear: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val submitSearch: () -> Unit = {
+        keyboardController?.hide()
+        onSubmit()
+    }
+    LaunchedEffect(Unit) {
+        try {
+            focusRequester.requestFocus()
+        } catch (_: Exception) {
+            // 截图场景或无窗口环境下允许没有输入焦点。
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(colors.surfaceContainerLow)
-            .padding(horizontal = 18.dp),
+            .padding(start = 18.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppIcon(
             AppIcons.Search,
@@ -313,12 +365,12 @@ private fun SearchBox(
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
             singleLine = true,
             textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
             decorationBox = { innerTextField ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
@@ -335,9 +387,15 @@ private fun SearchBox(
             },
         )
         if (query.isNotEmpty()) {
-            IconButton(onClick = onClear, modifier = Modifier.size(24.dp)) {
+            IconButton(onClick = onClear) {
                 AppIcon(AppIcons.Close, contentDescription = "清除", modifier = Modifier.size(18.dp))
             }
+        }
+        TextButton(
+            onClick = submitSearch,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Text("搜索")
         }
     }
 }
@@ -356,22 +414,18 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun RecentTerm(term: String, onClick: () -> Unit, onRemove: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = colors.surfaceContainerHigh,
-        contentColor = colors.onSurface,
+    Row(
         modifier = Modifier.padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(term, fontSize = 14.sp, maxLines = 1)
-            IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
-                AppIcon(AppIcons.Close, contentDescription = "删除", modifier = Modifier.size(14.dp))
-            }
+        AssistChip(
+            onClick = onClick,
+            label = { Text(term, maxLines = 1) },
+            shape = AppShapeTokens.pill,
+        )
+        Spacer(Modifier.size(4.dp))
+        IconButton(onClick = onRemove) {
+            AppIcon(AppIcons.Close, contentDescription = "删除 $term", modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -397,22 +451,13 @@ private fun SearchCategoryChoices(
 @Composable
 private fun CategoryChoice(name: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
+    FilterChip(
+        selected = selected,
         onClick = onClick,
-        shape = if (selected) RoundedCornerShape(24.dp) else RoundedCornerShape(10.dp),
-        color = if (selected) colors.primaryContainer else colors.surface,
-        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier.height(34.dp).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (selected) AppIcon(AppIcons.CheckCircle, null, Modifier.size(16.dp))
-            Text(name, fontSize = 14.sp, fontWeight = if (selected) FontWeight(600) else FontWeight(400), maxLines = 1)
-        }
-    }
+        label = { Text(name, maxLines = 1) },
+        shape = AppShapeTokens.pill,
+        border = if (selected) null else BorderStroke(1.dp, colors.outline),
+    )
 }
 
 @Composable

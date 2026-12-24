@@ -8,6 +8,7 @@ import com.app.mrds.core.model.TopicKind
 import com.app.mrds.core.mvi.BaseViewModel
 import com.app.mrds.core.ui.component.toUserMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal class TopicListViewModel(
@@ -15,6 +16,9 @@ internal class TopicListViewModel(
     private val kind: TopicKind,
     private val slug: String,
 ) : BaseViewModel<TopicUiAction, TopicUiState, TopicUiEffect>(TopicUiState(selectedSlug = slug)) {
+    private var fetchJob: Job? = null
+    private var fetchGeneration = 0L
+
     init {
         if (kind == TopicKind.CATEGORY) {
             viewModelScope.launch {
@@ -28,30 +32,59 @@ internal class TopicListViewModel(
                 if (cats.isNotEmpty()) updateState { copy(categories = cats) }
             }
         }
-        fetch(1)
+        fetch(1, targetSlug = slug, force = false)
     }
 
     override fun onAction(action: TopicUiAction) {
-        if (currentState.isLoading || currentState.isLoadingMore) return
         when (action) {
-            TopicUiAction.Refresh -> fetch(1, force = true)
-            TopicUiAction.Next -> if (currentState.hasNextPage) fetch(currentState.currentPage + 1)
+            TopicUiAction.Refresh -> if (!currentState.isLoading) {
+                fetch(1, targetSlug = currentState.selectedSlug ?: slug, force = true)
+            }
+            TopicUiAction.Next -> if (!currentState.isLoading && !currentState.isLoadingMore && currentState.hasNextPage) {
+                fetch(currentState.currentPage + 1, targetSlug = currentState.selectedSlug ?: slug, force = false)
+            }
             is TopicUiAction.SelectCategory -> if (action.slug != currentState.selectedSlug) {
-                updateState { copy(selectedSlug = action.slug) }
-                fetch(1)
+                fetch(1, targetSlug = action.slug, force = false, selectSlug = action.slug)
             }
         }
     }
 
-    private fun fetch(page: Int, force: Boolean = false) {
-        updateState { copy(isLoading = page == 1, isLoadingMore = page > 1, errorMessage = null) }
-        launchGuarded(
+    private fun fetch(
+        page: Int,
+        targetSlug: String?,
+        force: Boolean,
+        selectSlug: String? = null,
+    ) {
+        fetchJob?.cancel()
+        val generation = ++fetchGeneration
+        updateState {
+            copy(
+                selectedSlug = selectSlug ?: selectedSlug,
+                items = if (selectSlug != null) emptyList() else items,
+                currentPage = if (selectSlug != null) 1 else currentPage,
+                hasNextPage = if (selectSlug != null) false else hasNextPage,
+                isLoading = page == 1,
+                isLoadingMore = page > 1,
+                errorMessage = null,
+            )
+        }
+        fetchJob = launchGuarded(
             onError = { error ->
-                updateState { copy(isLoading = false, isLoadingMore = false, errorMessage = error.toUserMessage()) }
-                if (page > 1) emitError(error)
+                if (generation == fetchGeneration) {
+                    val hasItems = currentState.items.isNotEmpty()
+                    updateState {
+                        copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage = if (hasItems) null else error.toUserMessage(),
+                        )
+                    }
+                    if (page > 1 || hasItems) emitError(error)
+                }
             },
         ) {
-            val result = load(page, force)
+            val result = load(page, force, targetSlug)
+            if (generation != fetchGeneration) return@launchGuarded
             updateState {
                 copy(
                     items = if (page == 1) result.items else (items + result.items).distinctBy { it.id },
@@ -64,8 +97,8 @@ internal class TopicListViewModel(
         }
     }
 
-    private suspend fun load(page: Int, force: Boolean): PostPage = when (kind) {
-        TopicKind.CATEGORY -> contentRepository.getCategoryPage(currentState.selectedSlug ?: slug, page, force)
+    private suspend fun load(page: Int, force: Boolean, targetSlug: String?): PostPage = when (kind) {
+        TopicKind.CATEGORY -> contentRepository.getCategoryPage(targetSlug ?: slug, page, force)
         TopicKind.TAG -> contentRepository.getTagPage(slug, page, force)
         TopicKind.AUTHOR -> contentRepository.getAuthorPage(slug, page, force)
         TopicKind.ARCHIVE -> {
