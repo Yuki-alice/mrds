@@ -28,7 +28,6 @@ import com.github.panpf.zoomimage.coil.CoilHttpImageSource
 import com.github.panpf.zoomimage.subsampling.SubsamplingImage
 import com.github.panpf.zoomimage.subsampling.toByteArray
 import io.ktor.client.HttpClient
-import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -73,10 +72,15 @@ private val Throwable.retryableFetch: Boolean
         else -> false
     }
 
+private sealed interface ImageFetchHop {
+    data class Redirect(val url: String) : ImageFetchHop
+    data class Payload(val response: NetworkResponse, val bytes: ByteArray) : ImageFetchHop
+}
+
 /** Validate and unpack a network miss before Coil writes its disk entry. */
 private class ArticleImageFetcherFactory(
     private val network: NetworkClient,
-    private val origins: Set<String>,
+    private val origins: Set<String>?,
 ) : Fetcher.Factory<ArticleImageModel>, NetworkClient {
     @OptIn(ExperimentalCoilApi::class)
     private val delegate = NetworkFetcher.Factory(
@@ -86,14 +90,9 @@ private class ArticleImageFetcherFactory(
 
     override fun create(data: ArticleImageModel, options: Options, imageLoader: ImageLoader) = Fetcher {
         require(options.diskCacheKey == data.key)
-        val url = Url(data.address)
-        require(url.user == null && url.password == null && url.fragment.isEmpty())
-        val secure = url.protocol == URLProtocol.HTTPS && url.port == 443
-        val local = url.protocol == URLProtocol.HTTP && url.host == "127.0.0.1"
-        require(secure || local) { "Insecure image address" }
-        val origin = if (local) "http://127.0.0.1:${url.port}" else "https://${url.host}"
-        require(origin in origins) { "Unapproved image origin" }
-        checkNotNull(delegate.create(url.toString().toUri(), options, imageLoader)).fetch()
+        validateImageAddress(data.address, origins)
+        val uri = data.address.toUri()
+        checkNotNull(delegate.create(uri, options, imageLoader)).fetch()
     }
 
     override suspend fun <T> executeRequest(
@@ -127,33 +126,55 @@ private class ArticleImageFetcherFactory(
 
     private suspend fun fetchUnpacked(request: NetworkRequest): Pair<NetworkResponse, ByteArray> =
         try {
-            network.executeRequest(request) { response ->
-                if (response.code != 200) throw ImageHttpException(response.code)
-                val length = response.headers["Content-Length"]?.toLongOrNull()
-                if (length != null && (length < 0 || length > MAX_BYTES)) {
-                    throw ImagePayloadException("Invalid image Content-Length: $length")
-                }
-                val buffer = Buffer()
-                val limited = object : Sink by buffer {
-                    override fun write(source: Buffer, byteCount: Long) {
-                        if (byteCount > MAX_BYTES - buffer.size) throw ImagePayloadException("Image exceeds transfer limit")
-                        buffer.write(source, byteCount)
+            var current = request
+            repeat(MAX_REDIRECTS + 1) { hop ->
+                val result = network.executeRequest(current) { response ->
+                    val code = response.code
+                    if (code in REDIRECT_CODES) {
+                        val location = response.headers["Location"]?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: throw ImageHttpException(code)
+                        val nextUrl = resolveImageRedirectUrl(current.url, location)
+                            ?: throw ImagePayloadException("Invalid image redirect location")
+                        try {
+                            validateImageAddress(nextUrl, origins)
+                        } catch (e: IllegalArgumentException) {
+                            throw ImagePayloadException("Image redirect target rejected: ${e.message}")
+                        }
+                        ImageFetchHop.Redirect(nextUrl)
+                    } else {
+                        if (code != 200) throw ImageHttpException(code)
+                        val length = response.headers["Content-Length"]?.toLongOrNull()
+                        if (length != null && (length < 0 || length > MAX_BYTES)) {
+                            throw ImagePayloadException("Invalid image Content-Length: $length")
+                        }
+                        val buffer = Buffer()
+                        val limited = object : Sink by buffer {
+                            override fun write(source: Buffer, byteCount: Long) {
+                                if (byteCount > MAX_BYTES - buffer.size) throw ImagePayloadException("Image exceeds transfer limit")
+                                buffer.write(source, byteCount)
+                            }
+                        }
+                        limited.buffer().use { response.body?.writeTo(it) ?: throw ImagePayloadException("Missing image body") }
+                        val raw = buffer.readByteArray()
+                        if (raw.isEmpty()) throw ImagePayloadException("Empty image payload from CDN")
+                        val encoding = response.headers["Content-Encoding"]
+                        if (length != null && (encoding.isNullOrBlank() || encoding.equals("identity", true)) && length != raw.size.toLong()) {
+                            throw ImagePayloadException("Image length mismatch: expected $length, got ${raw.size}")
+                        }
+                        val unpacked = try {
+                            withContext(Dispatchers.Default) { ArticleImageFormat.unpack(raw) }
+                        } catch (e: IllegalArgumentException) {
+                            throw ImagePayloadException("Unrecognized image payload: ${e.message}", e)
+                        }
+                        ImageFetchHop.Payload(response, unpacked)
                     }
                 }
-                limited.buffer().use { response.body?.writeTo(it) ?: throw ImagePayloadException("Missing image body") }
-                val raw = buffer.readByteArray()
-                if (raw.isEmpty()) throw ImagePayloadException("Empty image payload from CDN")
-                val encoding = response.headers["Content-Encoding"]
-                if (length != null && (encoding.isNullOrBlank() || encoding.equals("identity", true)) && length != raw.size.toLong()) {
-                    throw ImagePayloadException("Image length mismatch: expected $length, got ${raw.size}")
+                when (result) {
+                    is ImageFetchHop.Payload -> return result.response to result.bytes
+                    is ImageFetchHop.Redirect -> current = current.copy(url = result.url, method = "GET")
                 }
-                val unpacked = try {
-                    withContext(Dispatchers.Default) { ArticleImageFormat.unpack(raw) }
-                } catch (e: IllegalArgumentException) {
-                    throw ImagePayloadException("Unrecognized image payload: ${e.message}", e)
-                }
-                response to unpacked
             }
+            throw ImagePayloadException("Too many image redirects")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -164,14 +185,19 @@ private class ArticleImageFetcherFactory(
     private companion object {
         const val MAX_BYTES = 32L * 1024 * 1024
         const val MAX_FETCH_ATTEMPTS = 3
+        const val MAX_REDIRECTS = 3
+        val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         val RETRY_BACKOFF_MS = longArrayOf(200L, 600L)
     }
 }
 
-/** App-scoped loader. Only tests supply a dedicated cache directory and loopback origin. */
+/**
+ * App-scoped loader. By default accepts public HTTPS:443 media origins so rotating image CDNs keep working.
+ * Tests and controlled fixtures may pass [origins] to enforce an explicit allowlist (including loopback HTTP).
+ */
 internal class ArticleImageLoader(
     private val context: PlatformContext,
-    origins: Set<String> = ArticleMediaOrigins.images,
+    origins: Set<String>? = null,
     cacheDirectory: Path? = null,
     sharedClient: HttpClient? = null,
 ) : AutoCloseable {

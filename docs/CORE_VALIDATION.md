@@ -168,6 +168,15 @@ python tools/verify_android_stage_a.py emulator-5582
 | 长图与视频 | [媒体测试](../shared/src/jvmTest/kotlin/com/app/mrds/core/MediaPipelineTest.kt) 通过 HTTP 获取受控文章、解析并绘制 320×1200 长图到 160×600，核对首尾像素。两秒 H.264 测试片分别以 MP4 和 HLS 传输，在线、停服后各播放一次。四份解码帧 SHA-256 与原片一致。错误 MP4 响应和缺分片均未发布目标目录 |
 | 网络变化 | [线路集成测试](../shared/src/jvmTest/kotlin/com/app/mrds/core/PublicPagesTest.kt) 以两个回环节点模拟网络切换、延迟反转和故障。超时或 503 最多换线一次，403/404 不重放。策略单测覆盖冷却恢复与小幅波动 |
 
+### 2026-12-26 图片与视频加载修复
+
+实测发现两个直接原因：
+
+1. **图床域名轮换导致全量封面与大部分正文图被拒**：当前首页 20/20 封面和约 90% 正文图位于新图床 `pic.ljsjlr.cn`，而 `ArticleMediaOrigins.images` 仍只写死 `pic.utukdp.cn` / `pic.tukqxb.cn`，Fetcher 全部抛出 `Unapproved image origin`。生产 `ArticleImageLoader` 改为默认允许公网 HTTPS 媒体源（拒绝私有/回环 IP、用户信息与非 443 端口），同时支持最多 3 跳的安全重定向（每跳重校验来源）；显式传入 `origins` 的测试保持严格白名单。
+2. **视频 CDN 拒绝 HTTP keep-alive 连接复用**：当前 H265 为 fMP4 `.m4s`（`#EXT-X-MAP`），在线 H265 播放约 18 秒内出现 45 次 keep-alive 复用 `400 Bad Request`（mpm/ffmpeg 日志实测，换全新连接重试返回 206）。mpv 端在 `configureMediaPlayerNetworkTimeout` 设置 `demuxer-lavf-o` 的 `http_persistent=0`（iOS 为 AVKit 不走 mpv）；共享 `VideoPlaybackConnection` 对远端 HTTPS 流通过 `UriMediaData` 传 `Connection: close`，供 Android ExoPlayer `DefaultHttpDataSource` 关闭连接复用。此外，桌面 `MediaStore` 与 Android Media3 下载对分片/密钥主机不再只认写死的几个旧主机（生产允许公网 HTTPS，显式白名单参数仍兼容测试）。
+
+验证结果：修复后默认生产加载器线上 20/20 封面、20/20 抽样正文图全部加载成功；H265 在线播放 12 秒时钟推进至 `12012ms`（`Ready` 且不缓冲），截图确认解码画面正常；当前帖 H264 完整离线下载（23 分片 / 63.9MB）并在本地 HLS 播放通过。新增 8 项离线回归单测（`MediaOriginPolicyTest`、`ArticleImageRedirectTest`），常规 `:shared:jvmTest`（178 项）、`:shared:testAndroidHostTest`、`:androidApp:assembleDebug`、`:shared:compileKotlinIosSimulatorArm64` 均通过。Android/iOS 真机上的本次复验未执行（无已连接模拟器/设备）。
+
 ## 实现边界
 
 - 共享代码已包含 Ksoup 网页解析、JSON 解析、图片请求与原生位图解码、节点选择策略、基于 Ktor 的跨端 `SiteDirectory` / `PublicPages` 与 `NetworkMonitor`（`Connectivity 2.5.4`）、HLS 清单解析、版本化归档清单校验（`VideoArchiveManifest`）、`FileKit 0.17.1` 归档导出（`ArchiveExporter`），以及阶段 B 引入、阶段 C-0 升级至 v4 的 Room 数据库（含 FTS4）、纯领域模型/仓库契约（`ContentRepository` / `LibraryRepository` / `DownloadRepository`）与 `DownloadCoordinator`（含 `post.json` 原子清单、启动对账、单项修复与跨端平台适配模块）。Android 与 Desktop 已具备生产引擎适配并完成受控测试覆盖，iOS 已完成端口与文件/图片/校验适配；共享界面（阶段 C/D 与 2026-12-19/21 重构）已接入；macOS/Xcode 下的 iOS `AVAssetDownloadURLSession` 视频下载与真机实测仍待后续阶段。

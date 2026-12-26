@@ -5,7 +5,6 @@ import com.app.mrds.core.domain.EngineDownloadRequest
 import com.app.mrds.core.domain.EngineDownloadResult
 import com.app.mrds.core.domain.MediaDownloadEngine
 import com.app.mrds.core.media.ArticleImageLoader
-import com.app.mrds.core.media.ArticleMediaOrigins
 import com.app.mrds.core.media.MediaStore
 import com.app.mrds.core.media.VideoArchiveManifest
 import com.app.mrds.core.model.ArchiveAssetKind
@@ -19,9 +18,12 @@ import java.nio.file.Path
 internal class JvmMediaDownloadEngine(
     private val imageLoader: ArticleImageLoader,
     private val fileSystem: ArchiveFileSystem,
-    allowedVideoOrigins: Set<URI> = DEFAULT_VIDEO_ORIGINS,
+    allowedVideoOrigins: Set<URI>? = null,
 ) : MediaDownloadEngine {
-    private val mediaStore by lazy { MediaStore(allowedVideoOrigins) }
+    private val mediaStore by lazy {
+        if (allowedVideoOrigins != null) MediaStore(allowedVideoOrigins)
+        else MediaStore(emptySet(), allowPublicHttpsOrigins = true)
+    }
 
     override suspend fun downloadAsset(
         request: EngineDownloadRequest,
@@ -113,7 +115,4 @@ internal class JvmMediaDownloadEngine(
         return true
     }
 
-    companion object {
-        val DEFAULT_VIDEO_ORIGINS: Set<URI> = ArticleMediaOrigins.videos.map(::URI).toSet()
-    }
 }

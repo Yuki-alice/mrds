@@ -113,7 +113,7 @@ internal class ArticleDownloadStore private constructor(private val appContext: 
         .addInterceptor { chain ->
             val request = chain.request()
             val url = request.url
-            val publicOk = url.scheme == "https" && url.host in allowedHosts
+            val publicOk = url.scheme == "https" && (url.host in allowedHosts || isPublicMediaHost(url.host))
             val loopbackOk = allowLoopbackForVerification && url.scheme == "http" && url.host == "127.0.0.1"
             if (!publicOk && !loopbackOk) {
                 throw IOException("Unapproved media origin: ${url.host}")

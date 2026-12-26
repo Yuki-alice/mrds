@@ -11,7 +11,15 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
-import org.openani.mediamp.playUri
+import org.openani.mediamp.source.UriMediaData
+
+/**
+ * ExoPlayer's DefaultHttpDataSource reuses keep-alive sockets, which media CDNs reject with HTTP 400
+ * on subsequent segment requests; sending `Connection: close` disables socket reuse for remote streams.
+ * Desktop/iOS mpv also disables ffmpeg http_persistent via configureMediaPlayerNetworkTimeout.
+ */
+internal fun streamRequestHeaders(uri: String): Map<String, String> =
+    if (uri.startsWith("https://", ignoreCase = true)) mapOf("Connection" to "close") else emptyMap()
 
 /**
  * 把「当前要播的 uri → MediampPlayer 的 playUri」和「播放状态 → 进度检查点回调」
@@ -33,7 +41,11 @@ internal fun VideoPlaybackConnection(
         }
         try {
             configureMediaPlayerNetworkTimeout(player)
-            player.playUri(uri = uri, playWhenReady = true, startPositionMillis = startPositionMs)
+            player.setMediaData(
+                data = UriMediaData(uri = uri, headers = streamRequestHeaders(uri)),
+                playWhenReady = true,
+                startPositionMillis = startPositionMs,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

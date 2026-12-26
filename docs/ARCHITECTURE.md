@@ -165,7 +165,7 @@
 
 [ArticleImageLoader](../shared/src/commonMain/kotlin/com/app/mrds/core/media/ArticleImageLoader.kt) 由 Koin 单例管理。详情解析器从动态 `data-*` 和 `src` 中选择实际资源，排除占位图。每张图片用包含查询参数的完整地址摘要标识。缺少可信版本号时，签名改变会重新请求图片，缓存键和模型日志不包含明文地址。
 
-1. 自定义 [Fetcher 和 Keyer](https://coil-kt.github.io/coil/image_pipeline/) 校验请求来源，复用 Coil NetworkFetcher 的磁盘缓存与并发去重。Ktor 禁止自动跳转，限制每次传输的大小和时长。
+1. 自定义 [Fetcher 和 Keyer](https://coil-kt.github.io/coil/image_pipeline/) 校验请求来源，复用 Coil NetworkFetcher 的磁盘缓存与并发去重。生产默认允许公网 HTTPS（443 端口、非公网私有地址段、无用户信息/片段）的媒体源，以兼容图床域名轮换；测试与受控夹具显式传入 `origins` 时仍严格按白名单与回环地址校验。3xx 跳转最多跟随 3 跳，每一跳都重新校验目标来源；单次传输限制大小和时长。
 2. 网络未命中缓存时，[格式适配](../shared/src/commonMain/kotlin/com/app/mrds/core/media/ArticleImageFormat.kt) 识别普通文件，或对站点二进制响应执行 AES-128-CBC 解密。校验格式与尺寸后，Coil 缓存还原的文件字节，并按预览尺寸解码。解码失败时移除错误条目。
 3. [ArticleZoomImage](../shared/src/commonMain/kotlin/com/app/mrds/core/ui/component/ArticleZoomImage.kt) 使用同一个加载器的预览和原图来源，由 ZoomImage 根据视口调度图块。用户保存原图时单独复制文件字节，清理 Coil 缓存不会删除用户归档。
 

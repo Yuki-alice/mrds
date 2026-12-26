@@ -38,12 +38,32 @@ internal data class ResumeDownloadResult(
 )
 
 /** Blocking JVM adapter. Media origins are explicitly approved independently of the page mirrors. */
-internal class MediaStore(allowed: Set<URI>) {
+internal class MediaStore(
+    allowed: Set<URI>,
+    private val allowPublicHttpsOrigins: Boolean = false,
+) {
     private val origins = allowed.map { it.origin() }.toSet()
-    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build()
+    private val client = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(8))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build()
+
+    private fun requireApproved(uri: URI) {
+        if (allowPublicHttpsOrigins) {
+            require(uri.scheme.equals("https", ignoreCase = true) && isPublicMediaHost(uri.host.orEmpty())) {
+                "Unapproved media origin"
+            }
+        } else {
+            require(uri.origin() in origins) { "Unapproved media origin" }
+        }
+    }
+
+    private fun requireApprovedResponse(response: HttpResponse<*>) {
+        requireApproved(response.uri())
+    }
 
     private fun request(uri: URI, headers: Map<String, String> = emptyMap()): HttpRequest {
-        require(uri.origin() in origins) { "Unapproved media origin" }
+        requireApproved(uri)
         val builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30)).GET()
         headers.forEach { (k, v) -> builder.header(k, v) }
         return builder.build()
@@ -51,6 +71,7 @@ internal class MediaStore(allowed: Set<URI>) {
 
     private fun readKey(uri: URI): SecretKeySpec {
         val response = client.send(request(uri), HttpResponse.BodyHandlers.ofInputStream())
+        requireApprovedResponse(response)
         return response.body().use {
             val code = response.statusCode()
             if (code == 403 || code == 410) throw MediaExpiredException(code)
@@ -67,6 +88,7 @@ internal class MediaStore(allowed: Set<URI>) {
 
     private fun fetch(uri: URI, destination: Path, limit: Long, cipher: Cipher? = null): Long {
         val response = client.send(request(uri), HttpResponse.BodyHandlers.ofInputStream())
+        requireApprovedResponse(response)
         return response.body().use { input ->
             val code = response.statusCode()
             if (code == 403 || code == 410) throw MediaExpiredException(code)
@@ -111,6 +133,7 @@ internal class MediaStore(allowed: Set<URI>) {
 
     fun playlist(uri: URI): HlsPlaylist {
         val response = client.send(request(uri), HttpResponse.BodyHandlers.ofInputStream())
+        requireApprovedResponse(response)
         return response.body().use {
             val code = response.statusCode()
             if (code == 403 || code == 410) throw MediaExpiredException(code)
@@ -293,6 +316,7 @@ internal class MediaStore(allowed: Set<URI>) {
                 }
             }
             val response = client.send(request(URI(currentSource.url), headers), HttpResponse.BodyHandlers.ofInputStream())
+            requireApprovedResponse(response)
             var shouldRetryAfterRefresh = false
             response.body().use { input ->
                 val code = response.statusCode()

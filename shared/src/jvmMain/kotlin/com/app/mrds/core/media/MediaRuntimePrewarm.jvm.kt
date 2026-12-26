@@ -16,4 +16,11 @@ internal actual fun configureMediaPlayerNetworkTimeout(player: MediampPlayer) {
     val handle = runCatching { player.impl as? MPVHandle }.getOrNull() ?: return
     // Bound stalled HLS segment/connection reads (mpv default network-timeout is 60s).
     runCatching { handle.setPropertyString("network-timeout", "15") }
+    // Media CDNs reject HTTP keep-alive reuse with 400 Bad Request; open each segment on a fresh connection.
+    runCatching {
+        handle.setPropertyString(
+            "demuxer-lavf-o",
+            withHttpPersistentDisabled(handle.getPropertyString("demuxer-lavf-o")),
+        )
+    }
 }
