@@ -75,7 +75,6 @@ import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenDialog
 import com.app.mrds.core.ui.component.media.formatDurationMs
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
 import com.app.mrds.core.ui.theme.rememberCoverChromeScheme
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -181,7 +180,7 @@ internal fun DetailScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = ReaderToolbarClearance)) },
     ) { innerPadding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
@@ -249,7 +248,7 @@ internal fun DetailScreen(
                     }
                 }
                 if (sideComments) {
-                    VerticalDivider(color = ThemeExtras.semantic.hairlineDivider)
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     CommentsPane(
                         listState = commentState,
                         comments = state.comments,
@@ -267,7 +266,7 @@ internal fun DetailScreen(
                     onDismissRequest = { onAction(DetailUiAction.CloseComments) },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     dragHandle = { DetailCommentsDragHandle() },
                 ) {
                     CommentsPane(
@@ -625,7 +624,7 @@ private fun DetailCommentsLink(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        HorizontalDivider(thickness = 0.5.dp, color = ThemeExtras.semantic.hairlineDivider)
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,

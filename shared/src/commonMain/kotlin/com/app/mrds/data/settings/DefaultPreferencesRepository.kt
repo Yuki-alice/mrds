@@ -6,6 +6,7 @@ import com.app.mrds.core.domain.PreferencesRepository
 import com.app.mrds.core.model.AnchorRestoreMode
 import com.app.mrds.core.model.AppPreferences
 import com.app.mrds.core.model.FeedCardMode
+import com.app.mrds.core.model.PaletteStyle
 import com.app.mrds.core.model.PreferredVideoQuality
 import com.app.mrds.core.model.ThemeAccent
 import com.app.mrds.core.model.ThemeMode
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.Json
 internal data class AppPreferencesDto(
     val themeMode: String = ThemeMode.SYSTEM.name,
     val accent: String = ThemeAccent.GREEN.name,
+    val paletteStyle: String = PaletteStyle.TONAL_SPOT.name,
     val amoledBlack: Boolean = false,
     val dynamicColor: Boolean = true,
     val detailCoverDynamicColor: Boolean = true,
@@ -37,12 +39,12 @@ internal data class AppPreferencesDto(
     val minFreeStorageMb: Int = 512,
     val autoReconcileOnStart: Boolean = true,
     val recentSearches: List<String> = emptyList(),
-    val warmPaperSurface: Boolean = true,
 )
 
 internal fun AppPreferencesDto.toDomain(): AppPreferences = AppPreferences(
     themeMode = enumOrDefault(themeMode, ThemeMode.SYSTEM),
     accent = enumOrDefault(accent, ThemeAccent.GREEN),
+    paletteStyle = enumOrDefault(paletteStyle, PaletteStyle.TONAL_SPOT),
     amoledBlack = amoledBlack,
     dynamicColor = dynamicColor,
     detailCoverDynamicColor = detailCoverDynamicColor,
@@ -59,12 +61,12 @@ internal fun AppPreferencesDto.toDomain(): AppPreferences = AppPreferences(
     minFreeStorageMb = minFreeStorageMb.coerceIn(128, 4096),
     autoReconcileOnStart = autoReconcileOnStart,
     recentSearches = recentSearches.distinct().take(12),
-    warmPaperSurface = warmPaperSurface,
 )
 
 internal fun AppPreferences.toDto(): AppPreferencesDto = AppPreferencesDto(
     themeMode = themeMode.name,
     accent = accent.name,
+    paletteStyle = paletteStyle.name,
     amoledBlack = amoledBlack,
     dynamicColor = dynamicColor,
     detailCoverDynamicColor = detailCoverDynamicColor,
@@ -81,7 +83,6 @@ internal fun AppPreferences.toDto(): AppPreferencesDto = AppPreferencesDto(
     minFreeStorageMb = minFreeStorageMb.coerceIn(128, 4096),
     autoReconcileOnStart = autoReconcileOnStart,
     recentSearches = recentSearches.distinct().take(12),
-    warmPaperSurface = warmPaperSurface,
 )
 
 private inline fun <reified E : Enum<E>> enumOrDefault(raw: String, fallback: E): E =

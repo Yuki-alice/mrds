@@ -190,7 +190,7 @@ private fun OfflineQuickBanner(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = ThemeExtras.semantic.warningContainer,
+        color = ThemeExtras.semantic.warning.container,
     ) {
         Row(
             modifier = Modifier
@@ -206,13 +206,13 @@ private fun OfflineQuickBanner(
                 AppIcon(
                     symbol = AppIcons.WifiOff,
                     contentDescription = null,
-                    tint = ThemeExtras.semantic.warningContent,
+                    tint = ThemeExtras.semantic.warning.onContainer,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = if (archivedCount > 0) "离线中 · 本地已有 $archivedCount 篇归档" else "当前处于离线状态",
                     style = MaterialTheme.typography.labelLarge,
-                    color = ThemeExtras.semantic.warningContent,
+                    color = ThemeExtras.semantic.warning.onContainer,
                 )
             }
             FilledTonalButton(onClick = onOpenDownloads) {
@@ -379,7 +379,11 @@ private fun BoxScope.FeedGrid(
         visible = showTop,
         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
     ) {
-        SmallFloatingActionButton(onClick = { scope.launch { gridState.animateScrollToItem(0) } }) {
+        SmallFloatingActionButton(
+            onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ) {
             AppIcon(AppIcons.ArrowUp, stringResource(Res.string.feed_top))
         }
     }

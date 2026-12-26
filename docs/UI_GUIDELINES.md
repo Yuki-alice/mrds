@@ -18,7 +18,7 @@
 2. 一个组件一个 concept。通用组件放 `core/ui/component`，feature 专属组件放 feature 自己的 `components/`；
    feature 之间不互相 import。
 3. 新文件、组件、函数名不带产品前缀；历史 `Mrds` 前缀 API 已统一改名为 `AppTheme`、`AppIcons` 等无前缀名。
-4. 颜色、字号、形状走 `MaterialTheme` / `ThemeExtras.semantic`，不在页面里写裸色值。
+4. 颜色、字号、形状走 `MaterialTheme` token：`XContainer` 只配 `onXContainer`（不把裸 `primary` 文字放在 `primaryContainer` 上），选中态优先官方默认柔和胶囊（导航栏/分段按钮/Chip 用默认 `secondaryContainer`）或列表实色 `secondaryContainer`+`onSecondaryContainer`（不用 `copy(alpha)`，不用大面积深底 `primaryContainer` 刷列表），FAB/主点缀可用 `tertiaryContainer`，分割线只用 `outlineVariant`、交互描边只用 `outline`。业务自定义语义色只用 `ThemeExtras.semantic` 的 `success` / `warning` / `hot`（4 角色 `CustomColorGroup`）；播放器与图库固定深色用 `MediaColors`。feature 代码不写任何 `Color(0x…)` 裸色值。
 5. 卡片/播放器等反复出现的组合做成 slot 或组件，例如 `DetailBlockContent(videoContent = { ... })`。
 6. 新增可见组件要有预览样例（`@Preview` 或临时 `ImageComposeScene` 截图）；lazy 列表条目必须带
    key + contentType。

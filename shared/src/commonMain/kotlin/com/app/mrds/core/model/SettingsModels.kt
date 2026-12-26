@@ -6,11 +6,23 @@ enum class ThemeMode {
     DARK,
 }
 
-/** The three approved theme colours: 松绿 (default), 海蓝, 陶土. */
+/** Theme seed colours: 松绿 (default), 海蓝, 陶土, 茜粉, 琥珀, 藤紫. */
 enum class ThemeAccent {
     GREEN,
     BLUE,
     CLAY,
+    ROSE,
+    AMBER,
+    VIOLET,
+}
+
+/** HCT palette style applied to ThemeAccent seeds (standard contrast 0.0 only). */
+enum class PaletteStyle {
+    TONAL_SPOT,
+    VIBRANT,
+    RAINBOW,
+    NEUTRAL,
+    EXPRESSIVE,
 }
 
 enum class FeedCardMode {
@@ -69,6 +81,7 @@ data class RouteHealth(
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accent: ThemeAccent = ThemeAccent.GREEN,
+    val paletteStyle: PaletteStyle = PaletteStyle.TONAL_SPOT,
     val amoledBlack: Boolean = false,
     val dynamicColor: Boolean = true,
     val detailCoverDynamicColor: Boolean = true,
@@ -85,5 +98,4 @@ data class AppPreferences(
     val minFreeStorageMb: Int = 512,
     val autoReconcileOnStart: Boolean = true,
     val recentSearches: List<String> = emptyList(),
-    val warmPaperSurface: Boolean = true,
 )

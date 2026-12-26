@@ -4,7 +4,11 @@ import androidx.room3.Room
 import com.app.mrds.core.database.AppDatabase
 import com.app.mrds.core.database.createAppDatabase
 import com.app.mrds.core.model.FeedCardMode
+import com.app.mrds.core.model.AppPreferences
+import com.app.mrds.core.model.PaletteStyle
+import com.app.mrds.core.model.ThemeAccent
 import com.app.mrds.core.model.ThemeMode
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.io.path.createTempDirectory
@@ -13,6 +17,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DefaultPreferencesRepositoryTest {
+    @Test
+    fun accentAndPaletteStyleRoundTripAndTolerateLegacyOrUnknownNames() {
+        for (accent in ThemeAccent.entries) {
+            for (style in PaletteStyle.entries) {
+                val restored = AppPreferences(accent = accent, paletteStyle = style).toDto().toDomain()
+                assertEquals(accent, restored.accent)
+                assertEquals(style, restored.paletteStyle)
+            }
+        }
+        assertEquals(PaletteStyle.TONAL_SPOT, AppPreferencesDto().toDomain().paletteStyle)
+        assertEquals(PaletteStyle.TONAL_SPOT, AppPreferencesDto(paletteStyle = "HIGH_CONTRAST").toDomain().paletteStyle)
+        assertEquals(PaletteStyle.TONAL_SPOT, AppPreferencesDto(paletteStyle = "CONTENT").toDomain().paletteStyle)
+        val legacyJson = "{\"themeMode\":\"LIGHT\",\"accent\":\"BLUE\",\"warmPaperSurface\":true}"
+        val legacy = Json { ignoreUnknownKeys = true }
+            .decodeFromString(AppPreferencesDto.serializer(), legacyJson)
+            .toDomain()
+        assertEquals(ThemeAccent.BLUE, legacy.accent)
+        assertEquals(PaletteStyle.TONAL_SPOT, legacy.paletteStyle)
+    }
+
     @Test
     fun updatesAndPersistsPreferencesAndRecentSearches() = runBlocking {
         val dir = createTempDirectory("mrds-prefs-test").toFile()

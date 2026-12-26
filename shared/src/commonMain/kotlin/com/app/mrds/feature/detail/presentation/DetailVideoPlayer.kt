@@ -33,6 +33,7 @@ import com.app.mrds.core.ui.component.media.VideoPlaybackConnection
 import com.app.mrds.core.ui.component.media.VideoPlayerBox
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
+import com.app.mrds.core.ui.theme.MediaColors
 import org.openani.mediamp.MediampPlayer
 
 internal fun List<DownloadTask>.videoDownloadTask(mediaId: String): DownloadTask? =
@@ -117,7 +118,7 @@ private fun VideoPreparingCard(
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFF080909)),
+            .background(MediaColors.playerBackdrop),
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
@@ -185,7 +186,7 @@ private fun VideoPlayCard(
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFF080909))
+            .background(MediaColors.playerBackdrop)
             .clickable(onClick = onPlay),
     ) {
         // The post cover is artwork for the first video, never a generated frame or duration.

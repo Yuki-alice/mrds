@@ -37,9 +37,9 @@ internal fun AppRoot(
         AppTheme(
             themeMode = preferences.themeMode,
             accent = preferences.accent,
+            paletteStyle = preferences.paletteStyle,
             amoledBlack = preferences.amoledBlack,
             dynamicColor = preferences.dynamicColor,
-            warmPaperSurface = preferences.warmPaperSurface,
         ) {
             AppNavigation(
                 floatingNavBar = preferences.floatingNavBar,

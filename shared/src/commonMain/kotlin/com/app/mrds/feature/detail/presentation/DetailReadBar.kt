@@ -77,6 +77,8 @@ internal fun DetailReadBar(
                 ),
             ),
         )
+    } else if (!isFocus) {
+        Modifier.background(colors.surface)
     } else {
         Modifier
     }

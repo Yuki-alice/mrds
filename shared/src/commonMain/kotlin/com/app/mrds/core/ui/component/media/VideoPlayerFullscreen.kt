@@ -65,7 +65,6 @@ import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
 import kotlin.time.Clock
 import kotlin.math.abs
 import kotlinx.coroutines.delay

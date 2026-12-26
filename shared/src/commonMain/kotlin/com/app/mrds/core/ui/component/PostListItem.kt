@@ -216,7 +216,7 @@ internal fun PostListRow(
     val hovered by interactionSource.collectIsHoveredAsState()
 
     val targetContainer = when {
-        selected -> colors.primaryContainer.copy(alpha = 0.55f)
+        selected -> colors.secondaryContainer
         hovered || pressed -> colors.surfaceContainerLow
         else -> Color.Transparent
     }
@@ -263,7 +263,7 @@ internal fun PostListRow(
                         text = post.title,
                         style = if (selected) baseTitleStyle.copy(fontWeight = FontWeight.SemiBold) else baseTitleStyle,
                         color = when {
-                            selected -> colors.primary
+                            selected -> colors.onSecondaryContainer
                             isRead -> colors.onSurfaceVariant
                             else -> colors.onSurface
                         },
@@ -274,8 +274,8 @@ internal fun PostListRow(
                         post = post,
                         hideCategory = false,
                         shortDate = spec.shortDate,
-                        primaryColor = colors.primary,
-                        baseColor = colors.onSurfaceVariant,
+                        primaryColor = if (selected) colors.onSecondaryContainer else colors.primary,
+                        baseColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
                     )
                     if (metaText != null || post.hot) {
                         Spacer(Modifier.height(7.dp))
@@ -324,7 +324,7 @@ internal fun PostGridTile(
     val hovered by interactionSource.collectIsHoveredAsState()
 
     val targetContainer = when {
-        selected -> colors.primaryContainer.copy(alpha = 0.55f)
+        selected -> colors.secondaryContainer
         hovered || pressed -> colors.surfaceContainerLow
         else -> Color.Transparent
     }
@@ -373,7 +373,7 @@ internal fun PostGridTile(
                 text = post.title,
                 style = if (selected) baseTitleStyle.copy(fontWeight = FontWeight.SemiBold) else baseTitleStyle,
                 color = when {
-                    selected -> colors.primary
+                    selected -> colors.onSecondaryContainer
                     isRead -> colors.onSurfaceVariant
                     else -> colors.onSurface
                 },
@@ -384,8 +384,8 @@ internal fun PostGridTile(
                 post = post,
                 hideCategory = spec.hideCategory,
                 shortDate = spec.shortDate,
-                primaryColor = colors.primary,
-                baseColor = colors.onSurfaceVariant,
+                primaryColor = if (selected) colors.onSecondaryContainer else colors.primary,
+                baseColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
             )
             if (metaText != null || post.hot) {
                 Spacer(Modifier.height(6.dp))
@@ -409,8 +409,8 @@ private fun PostMetaLine(
         if (hot) {
             Surface(
                 shape = MaterialTheme.shapes.extraSmall,
-                color = ThemeExtras.semantic.hotBadgeContainer,
-                contentColor = ThemeExtras.semantic.hotBadgeContent,
+                color = ThemeExtras.semantic.hot.container,
+                contentColor = ThemeExtras.semantic.hot.onContainer,
             ) {
                 Text(
                     text = "HOT",

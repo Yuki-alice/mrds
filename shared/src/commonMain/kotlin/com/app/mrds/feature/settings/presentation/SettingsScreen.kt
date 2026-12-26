@@ -172,7 +172,7 @@ internal fun SettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
@@ -267,6 +267,7 @@ private fun SettingsTopBar(
     Row(
         Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
             .statusBarsPadding()
             .height(if (compact) 66.dp else 88.dp)
             .padding(horizontal = if (compact) 4.dp else 16.dp),
@@ -306,7 +307,7 @@ private fun SettingsDirectoryRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+            .background(if (selected) colors.secondaryContainer else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .heightIn(min = if (compact) 52.dp else 54.dp),
@@ -318,18 +319,18 @@ private fun SettingsDirectoryRow(
             contentDescription = null,
             filled = selected,
             modifier = Modifier.size(24.dp),
-            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+            tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 section.designLabel,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (selected) colors.primary else colors.onSurface,
+                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
             )
-            Text(section.designHint, fontSize = 14.sp, color = colors.onSurfaceVariant)
+            Text(section.designHint, fontSize = 14.sp, color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
         }
-        AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
     }
 }
 
@@ -350,7 +351,7 @@ private fun SettingsDetailPane(
 ) {
     val scroll = rememberScrollState()
     LaunchedEffect(section) { scroll.scrollTo(0) }
-    Column(modifier.background(MaterialTheme.colorScheme.background)) {
+    Column(modifier.background(MaterialTheme.colorScheme.surface)) {
         if (compact) {
             SettingsTopBar(title = section.designLabel, compact = true, onBack = onBack)
         } else {
@@ -410,7 +411,7 @@ private fun SettingsSectionContent(
 private fun SettingSubhead(text: String, compact: Boolean) {
     Text(
         text,
-        modifier = Modifier.padding(top = if (compact) 20.dp else 30.dp, bottom = if (compact) 10.dp else 14.dp),
+        modifier = Modifier.padding(top = if (compact) 16.dp else 20.dp, bottom = if (compact) 8.dp else 10.dp),
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -440,11 +441,20 @@ private fun AppearanceContent(
         amoledBlack = prefs.amoledBlack,
         onSelect = { mode -> onAction(SettingsUiAction.UpdatePrefs { it.copy(themeMode = mode) }) },
         accent = prefs.accent,
+        paletteStyle = prefs.paletteStyle,
+        compact = compact,
+    )
+    SettingSubhead("调色板", compact)
+    PaletteStylePicker(
+        selected = prefs.paletteStyle,
+        accent = prefs.accent,
+        onSelect = { style -> onAction(SettingsUiAction.UpdatePrefs { it.copy(paletteStyle = style, dynamicColor = false) }) },
         compact = compact,
     )
     SettingSubhead("主题色", compact)
     ThemeAccentPicker(
         selected = prefs.accent,
+        paletteStyle = prefs.paletteStyle,
         onSelect = { accent -> onAction(SettingsUiAction.UpdatePrefs { it.copy(accent = accent, dynamicColor = false) }) },
         compact = compact,
     )
@@ -481,13 +491,6 @@ private fun AppearanceContent(
         subtitle = "深色模式下使用纯黑色，适合 OLED 屏幕",
         checked = prefs.amoledBlack,
         onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(amoledBlack = checked) }) },
-    )
-    SettingDivider()
-    SettingSwitchRow(
-        title = "暖纸白阅读底",
-        subtitle = "浅色模式下使用柔和纸白背景",
-        checked = prefs.warmPaperSurface,
-        onCheckedChange = { checked -> onAction(SettingsUiAction.UpdatePrefs { it.copy(warmPaperSurface = checked) }) },
     )
     SettingDivider()
     SettingSwitchRow(

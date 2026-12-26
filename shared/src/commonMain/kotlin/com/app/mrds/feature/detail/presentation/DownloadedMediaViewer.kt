@@ -52,7 +52,7 @@ import com.app.mrds.core.ui.component.media.VideoPlayerFullscreenContent
 import com.app.mrds.core.ui.component.rememberArticleZoomState
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
+import com.app.mrds.core.ui.theme.MediaColors
 import com.app.mrds.feature.detail.presentation.model.DownloadedViewerImage
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import io.github.vinceglb.filekit.PlatformFile
@@ -67,7 +67,7 @@ import org.koin.core.parameter.parametersOf
 import org.openani.mediamp.compose.rememberMediampPlayer
 
 /** 定稿 wide-gallery 的深色底：.galleryScene{--base:#101211}。 */
-private val GalleryBackground = Color(0xFF101211)
+private val GalleryBackground = MediaColors.galleryBackdrop
 
 @Composable
 internal fun DownloadedMediaViewerRoute(
@@ -126,7 +126,7 @@ internal fun DownloadedMediaViewerScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .fillMaxWidth()
-                            .background(ThemeExtras.semantic.mediaScrim)
+                            .background(MediaColors.scrim)
                             .statusBarsPadding()
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -151,7 +151,7 @@ internal fun DownloadedMediaViewerScreen(
                                 .statusBarsPadding()
                                 .padding(top = 64.dp, start = 12.dp, end = 12.dp),
                             shape = RoundedCornerShape(24.dp),
-                            color = ThemeExtras.semantic.mediaScrim,
+                            color = MediaColors.scrim,
                         ) {
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -299,7 +299,7 @@ private fun GalleryThumbnail(path: String, imageLoader: ArticleImageLoader) {
         }.getOrNull()
     }
     if (bytes == null) {
-        Box(Modifier.fillMaxSize().background(Color(0x22FFFFFF)))
+        Box(Modifier.fillMaxSize().background(MediaColors.overlaySubtle))
     } else {
         AsyncImage(
             model = bytes,

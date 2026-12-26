@@ -376,7 +376,7 @@ private fun ProfileDirectoryRow(
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+            .background(if (selected) colors.secondaryContainer else Color.Transparent)
             .clickable(onClick = onClick)
             .heightIn(min = 65.dp)
             .padding(horizontal = 16.dp, vertical = 15.dp),
@@ -388,24 +388,24 @@ private fun ProfileDirectoryRow(
             contentDescription = null,
             filled = selected,
             modifier = Modifier.size(24.dp),
-            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+            tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
         )
         Text(
             title,
             Modifier.weight(1f),
             fontSize = 16.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) colors.primary else colors.onSurface,
+            color = if (selected) colors.onSecondaryContainer else colors.onSurface,
         )
         if (count != null) {
             Text(
                 count.toString(),
                 fontSize = 14.sp,
-                color = if (selected) colors.primary else colors.onSurfaceVariant,
+                color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
             )
         }
         if (trailingChevron) {
-            AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            AppIcon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
         }
     }
 }

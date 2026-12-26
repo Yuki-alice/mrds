@@ -248,7 +248,7 @@ internal fun DownloadedFileRow(
 
     Box(
         Modifier.fillMaxWidth()
-            .background(if (selected) colors.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+            .background(if (selected) colors.secondaryContainer else Color.Transparent)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -283,7 +283,7 @@ internal fun DownloadedFileRow(
                     fontSize = if (compact) 16.sp else 17.sp,
                     lineHeight = if (compact) 23.sp else 24.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (selected) colors.primary else colors.onSurface,
+                    color = if (selected) colors.onSecondaryContainer else colors.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -291,7 +291,7 @@ internal fun DownloadedFileRow(
                 Text(
                     meta,
                     fontSize = if (compact) 12.sp else 13.sp,
-                    color = if (selected) colors.primary.copy(alpha = 0.85f) else colors.onSurfaceVariant,
+                    color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -375,7 +375,7 @@ internal fun DownloadTaskRow(
 
     Box(
         Modifier.fillMaxWidth()
-            .background(if (selected) colors.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+            .background(if (selected) colors.secondaryContainer else Color.Transparent)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -402,7 +402,7 @@ internal fun DownloadTaskRow(
                     fontWeight = FontWeight.SemiBold,
                     color = when {
                         isFailure -> colors.error
-                        selected -> colors.primary
+                        selected -> colors.onSecondaryContainer
                         else -> colors.onSurface
                     },
                     maxLines = 2,
@@ -414,7 +414,7 @@ internal fun DownloadTaskRow(
                     fontSize = if (compact) 12.sp else 13.sp,
                     color = when {
                         isFailure -> colors.error
-                        selected -> colors.primary.copy(alpha = 0.85f)
+                        selected -> colors.onSecondaryContainer
                         else -> colors.onSurfaceVariant
                     },
                     maxLines = 1,
@@ -444,7 +444,7 @@ internal fun DownloadTaskRow(
                     onClick = { onAction(DownloadUiAction.RetryTask(task.taskId)) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("重试", color = colors.primary, fontSize = 14.sp)
+                    Text("重试", color = if (selected) colors.onSecondaryContainer else colors.primary, fontSize = 14.sp)
                 }
             } else if (toggle != null) {
                 IconButton(

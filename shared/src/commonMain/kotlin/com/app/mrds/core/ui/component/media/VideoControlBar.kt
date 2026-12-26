@@ -46,7 +46,7 @@ import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
+import com.app.mrds.core.ui.theme.MediaColors
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
@@ -101,7 +101,7 @@ internal fun VideoControlBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(ThemeExtras.semantic.mediaScrim)
+            .background(MediaColors.scrim)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

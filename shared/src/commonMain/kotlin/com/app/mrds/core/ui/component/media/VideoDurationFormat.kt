@@ -44,7 +44,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.app.mrds.core.model.DownloadState
 import com.app.mrds.core.model.DownloadTask
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.ThemeExtras
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.openani.mediamp.MediaStatus
