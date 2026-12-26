@@ -34,25 +34,26 @@
 
 ---
 
-## 3. 导航架构与响应式四档断点
+## 3. 导航架构与响应式五档断点
 
-严格通过 `WindowSizeClass` 宽度常量（`WIDTH_DP_MEDIUM_LOWER_BOUND`、`WIDTH_DP_EXPANDED_LOWER_BOUND`、`WIDTH_DP_LARGE_LOWER_BOUND`）驱动，禁止按设备名称分支。使用 Navigation 3 独立多回退栈保留各一级页签位置与状态。
+严格通过 `WindowSizeClass` 宽度常量（`WIDTH_DP_MEDIUM_LOWER_BOUND`、`WIDTH_DP_EXPANDED_LOWER_BOUND`、`WIDTH_DP_LARGE_LOWER_BOUND`、`WIDTH_DP_EXTRA_LARGE_LOWER_BOUND`）驱动，禁止按设备名称分支。使用 Navigation 3 独立多回退栈保留各一级页签位置与状态。
 
 ### 3.1 一级与次级导航规则
 - **三个一级入口（固定顺序）**：`首页`、`下载`、`我的`。导航仅展示目的地图标、文字和任务角标，省去应用图标。
-- Compact（`< 600dp`）：默认采用**官方 `NavigationBar` / `NavigationBarItem`**（80dp 标准容器与 active 指示器动画）；可在「设置 → 外观与交互」切换为 **MD3 Expressive 悬浮胶囊底栏**。
-- Medium（`600–839dp`）及以上：左侧使用官方 **`NavigationRail` / `NavigationRailItem`**（容器宽 82dp、容器色 `surfaceContainerLow`，`windowInsets` 避让状态栏），频道与一级目的地分开。
+- Compact（`< 600dp`）：默认采用 M3 Expressive 官方 **`ShortNavigationBar` / `ShortNavigationBarItem`**（始终显示标签与标准胶囊指示器，默认柔和选中色）；可在「设置 → 外观与交互」切换为悬浮胶囊底栏（选中项同为 `secondaryContainer`）。
+- Medium（`600–839dp`）及以上：左侧使用 M3 Expressive 官方 **`WideNavigationRail` / `WideNavigationRailItem`**（折叠态，`railExpanded = false`；项目容器宽显式保持 **82dp** 以维持扣轨后 856/1065dp 分栏阈值不变，`windowInsets` 避让状态栏）。注：CMP `1.3.0` 未发布 `NavigationSuiteScaffold`，一级壳继续使用项目自研 `AdaptiveNavShell` 包官方 M3E 导航组件。
 - **次级页面的主导航可见性（以 Complete 定稿为准）**：
   - Compact（手机）：所有次级页面（搜索、话题、详情、收藏/稍后看/历史、设置、下载详情）隐藏底部导航；详情页返回放在悬浮工具栏左侧，其他页面放在左上角。
   - Medium 及以上：左侧 82dp 导航轨**保留**在嵌入的次级页面上（宽屏分栏阅读、下载中心两栏、我的/设置两栏都保留导航轨），只有专注阅读、全屏视频、全屏看图等沉浸态才隐藏；返回仍放在页面左上或悬浮工具栏左侧。
 
-### 3.2 四档窗口变形矩阵
+### 3.2 五档窗口变形矩阵
 | 宽度区间 | 首页列表形态 | 详情与分栏策略 |
 | --- | --- | --- |
 | **Compact** (`< 600dp`) | 默认**单列紧凑列表**（16.5sp 标题 + 108×78 缩略图）；可切「大图」视图：首帖横跨两列、其余等宽双列（1.51 封面、15sp 标题、隐藏分类）。页头两行：标题 + 搜索 + 相连视图切换，下一行可横滑频道条 + 全部频道 | 独立全屏页面推进，隐藏底栏 |
-| **Medium** (`600–839dp`) | 左侧 82dp 导航轨，单列紧凑列表 / 双列大图，页头保留频道与视图切换 | 阅读独立推进 |
-| **Expanded** (`840–1279dp`) | 宽屏页头：大标题 + 频道 tabs + 搜索 + 相连视图切换；大图 3 列，紧凑列表 978 宽单列 | 从首页选帖后，扣掉导航轨的内容宽不足 856dp 时整页阅读。达到 856dp 使用 374dp 单列。达到 1065dp 且首页为大图模式时使用 584dp 双列。紧凑模式始终用 374dp 单列分栏 |
-| **Large+** (`>= 1280dp`) | 同一套页头，大图 4 列（1360 参考，内容 1190 居中） | 延用上一档规则，1360dp 大图模式为 82dp 导航 + 584dp 双列 + 1dp 分隔线 + 693dp 正文；正文行宽上限 744dp。沉浸阅读隐藏导航与列表 |
+| **Medium** (`600–839dp`) | 左侧 82dp 导航轨，单列紧凑列表 / 双列大图，页头保留频道与视图切换 | 阅读独立推进（官方建议 Medium 单窗格，不硬拆双栏） |
+| **Expanded** (`840–1199dp`) | 宽屏页头：大标题 + 频道 tabs + 搜索 + 视图切换；大图 3 列，紧凑列表单列 | 从首页选帖后，扣掉导航轨的内容宽不足 856dp 时整页阅读。达到 856dp 使用 374dp 单列。达到 1065dp 且首页为大图模式时使用 584dp 双列。紧凑模式始终用 374dp 单列分栏 |
+| **Large** (`1200–1599dp`) | 同一套页头，大图 4 列（1360 参考） | 延用扣轨后分栏规则，1360dp 大图模式为 82dp 导航 + 584dp 双列 + 1dp 分隔线 + 693dp 正文；沉浸阅读隐藏导航与列表 |
+| **Extra-large** (`>= 1600dp`，`WIDTH_DP_EXTRA_LARGE_LOWER_BOUND`) | 保留左侧导航轨与 4 列上限（超宽内容限宽居中在后续首页打磨步骤落地） | 延用扣轨后分栏规则，超宽不继续塞入新内容列 |
 
 ### 3.3 首页与阅读区的设计取舍
 
@@ -77,11 +78,12 @@
    - 同帖内多个视频完全分离、互不连播，点击播放另一段时自动暂停并保存前一段进度；
    - 有已保存播放进度时：**点击播放前显式询问**（`从 mm:ss 继续` / `从头播放`），选择继续后在画面角落浮现 **4 秒『从头播放』轻提示**；全屏切换复用同一播放器并显示完整控制控件与时间/码率切换。
 4. **评论区**：
-   - 宽屏打开评论时收起左侧列表、正文让位，右侧 438dp 讨论栏（不出现三栏挤压）；手机为底部面板（74% 高、顶部圆角 28）。
+   - 评论呈现按**详情窗格实得宽度**同步决定（不与分栏显隐互相等待，消除闪空帧）：详情窗格 `< 600dp` 用 `ModalBottomSheet`（74% 高、顶部圆角 28）；详情窗格 `>= 600dp` 用**右侧无遮罩叠层 Side Sheet**（宽 `min(380dp, 40% 窗格宽)`，下限 300dp，`surfaceContainerLow` 面 + 左侧 `outlineVariant` 细边）。打开评论**不再收起左侧列表**，正文行宽不跳动。
+   - 返回优先级统一走 `resolveDetailBackStep`：手势/硬件 Back 与 `Alt+Left` 先退评论楼中楼或关闭评论面板，再退出沉浸阅读，最后才弹详情回退栈；`Esc` 只关闭非对话框右侧评论临时层，绝不退出详情页。
    - **统一采用无头像高密度块**（消解 §1 与旧 §4.4 的矛盾，按数据现实优先）：昵称与徽标、时间同一行，正文 14–15sp 紧随其下，单条上下内边距 12dp；楼中楼逐级进入并各自保留滚动位置。徽标使用 tonal 容器色，按「作者 > 官方 > 置顶 > 神评 > 系统」最多显示 2 个；「N 条回复」统计所有嵌套后代总数。根列表默认预览前 **3** 条讨论，超过时提供「展开全部 N 条讨论 / 收起讨论」。
    - 当前只有读取能力：发布、点赞等无后端支持的动作不呈现。
 5. **详情悬浮工具栏**
-   - 参考 [FeedFlow 的阅读工具栏](https://github.com/prof18/feed-flow/blob/main/androidApp/src/main/kotlin/com/prof18/feedflow/android/readermode/ReaderModeFloatingToolbar.kt)，使用 `surfaceContainerHigh` + 细 `outlineVariant` 边的圆角 Surface 与官方 `SplitButton` 组成。工具栏悬浮在正文窗格底部中央，打开评论侧栏时随正文重新居中；专注阅读之外**稳定常驻**（不再因滚动或视频穿过底部窄带频繁闪现）。正文末尾留出 112dp，最后一段可以滚到工具栏上方。
+   - 参考 [FeedFlow 的阅读工具栏](https://github.com/prof18/feed-flow/blob/main/androidApp/src/main/kotlin/com/prof18/feedflow/android/readermode/ReaderModeFloatingToolbar.kt)，使用 `surfaceContainerHigh` + 细 `outlineVariant` 边的圆角 Surface 与官方 `SplitButton` 组成。工具栏悬浮在正文窗格底部中央，打开右侧评论叠层时正文不重排、工具栏保持原位；专注阅读之外**稳定常驻**（不再因滚动或视频穿过底部窄带频繁闪现）。正文末尾留出 112dp，最后一段可以滚到工具栏上方。
    - **返回只保留在顶部阅读条左侧**，底部工具栏不重复返回；底部依次为收藏、稍后看、评论（宽屏增加专注阅读），右侧 `SplitButton` 主按钮下载整帖并反映任务状态，下拉菜单单独下载视频或图片。顶部阅读条右侧只保留收藏、字号与更多菜单；专注模式顶部保留收藏和下载入口。
 
 ---

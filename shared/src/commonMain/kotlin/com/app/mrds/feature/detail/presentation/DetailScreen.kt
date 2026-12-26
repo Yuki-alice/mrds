@@ -1,5 +1,6 @@
 package com.app.mrds.feature.detail.presentation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -35,7 +37,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.window.core.layout.WindowSizeClass
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.media.MediaRuntimePrewarmer
 import com.app.mrds.core.model.AnchorRestoreMode
@@ -76,16 +78,13 @@ import com.app.mrds.core.ui.component.media.formatDurationMs
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.rememberCoverChromeScheme
+import com.app.mrds.navigation.CommentsPresentation
+import com.app.mrds.navigation.commentsPresentationForPane
+import com.app.mrds.navigation.commentsSideSheetWidth
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.openani.mediamp.compose.rememberMediampPlayer
-
-/** 宽屏评论侧栏宽度（MRDS Complete：右讨论 438dp）。 */
-private val DetailCommentsSideWidth = 438.dp
-
-/** 评论侧栏打开时至少还要留给正文的可读宽度。 */
-private val DetailCommentsMinArticleWidth = 360.dp
 
 /** 专注阅读正文栏：.focus .copy max-width 696。 */
 private val DetailFocusCopyWidth = 696.dp
@@ -186,22 +185,21 @@ internal fun DetailScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
             val available = maxWidth
             // Pane width (not window width) decides compact reading typography and chrome density.
-            val compact = available < 600.dp
+            val compact = available < WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
             val focus = state.isImmersiveFullscreen
 
-            // 评论：优先右栏 438dp（无分栏 / 已退出分栏的宽屏）；放不下时退到底部面板。
-            val sideComments = state.commentsOpen && !compact &&
-                available >= DetailCommentsSideWidth + DetailCommentsMinArticleWidth
-            // 打开讨论栏后正文窗格只剩剩余宽度，行宽与留白必须按它重算，否则会被居中压窄。
-            val articleWidth = if (sideComments) available - DetailCommentsSideWidth - 1.dp else available
+            // 评论容器只由详情窗格实得宽度决定，同步渲染、不与分栏显隐互相等待。
+            val commentsPresentation = commentsPresentationForPane(available)
+            val showSideSheet = state.commentsOpen && commentsPresentation == CommentsPresentation.SIDE_SHEET
+            val showBottomSheet = state.commentsOpen && commentsPresentation == CommentsPresentation.BOTTOM_SHEET
 
             // 正文栏与图片适度外扩：宽屏图比文字两侧各宽 28dp，专注图外扩 72dp。
             val maxColumn = state.maxLineWidthDp.dp.coerceIn(560.dp, 720.dp)
             val textSide: Dp = when {
                 focus && compact -> 21.dp
-                focus -> ((articleWidth - DetailFocusCopyWidth) / 2).coerceAtLeast(20.dp)
+                focus -> ((available - DetailFocusCopyWidth) / 2).coerceAtLeast(20.dp)
                 compact -> 20.dp
-                else -> maxOf(38.dp, (articleWidth - maxColumn) / 2)
+                else -> maxOf(38.dp, (available - maxColumn) / 2)
             }
             val imageSide: Dp = when {
                 compact -> 0.dp
@@ -209,46 +207,51 @@ internal fun DetailScreen(
                 else -> (textSide - 28.dp).coerceAtLeast(20.dp)
             }
 
-            // 分栏时详情窗格只有所剩宽度。打开评论要收起左侧列表，否则会挤成三栏：
-            // DetailRoute 通过 onCommentsOpenChanged 通知 AppNavigation 收起分栏（导航轨仍保留）。
-            val inSplitPane = windowLayout.supportsTwoPaneDetail &&
-                available < windowLayout.contentWidthDp.dp - 16.dp
-            val pendingSplitCollapse = inSplitPane && state.commentsOpen
-            val showBottomSheet = state.commentsOpen && !sideComments && !pendingSplitCollapse
-
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    when {
-                        state.isLoading && state.detail == null -> PostListSkeleton()
-                        state.blockingErrorMessage != null && state.detail == null -> {
-                            ErrorState(
-                                message = state.blockingErrorMessage,
-                                onRetry = { onAction(DetailUiAction.Reload) },
-                            )
-                        }
-                        state.detail != null -> {
-                            DetailArticlePane(
-                                state = state,
-                                listState = listState,
-                                detail = state.detail,
-                                blocks = blocks,
-                                compact = compact,
-                                focus = focus,
-                                textSide = textSide,
-                                imageSide = imageSide,
-                                videoPlayer = videoPlayer,
-                                imageLoader = imageLoader,
-                                selectVideoUrl = selectVideoUrl,
-                                onAction = onAction,
-                                modifier = Modifier.fillMaxSize(),
-                                onOpenPost = onOpenPost,
-                                coverChromeScheme = coverChromeScheme,
-                            )
-                        }
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    state.isLoading && state.detail == null -> PostListSkeleton()
+                    state.blockingErrorMessage != null && state.detail == null -> {
+                        ErrorState(
+                            message = state.blockingErrorMessage,
+                            onRetry = { onAction(DetailUiAction.Reload) },
+                        )
+                    }
+                    state.detail != null -> {
+                        DetailArticlePane(
+                            state = state,
+                            listState = listState,
+                            detail = state.detail,
+                            blocks = blocks,
+                            compact = compact,
+                            focus = focus,
+                            textSide = textSide,
+                            imageSide = imageSide,
+                            videoPlayer = videoPlayer,
+                            imageLoader = imageLoader,
+                            selectVideoUrl = selectVideoUrl,
+                            onAction = onAction,
+                            modifier = Modifier.fillMaxSize(),
+                            onOpenPost = onOpenPost,
+                            coverChromeScheme = coverChromeScheme,
+                        )
                     }
                 }
-                if (sideComments) {
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            if (showSideSheet) {
+                // M3 Desktop 无遮罩右侧 Side Sheet：叠加在正文右侧，不推挤正文行宽、不收起左侧列表。
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .width(commentsSideSheetWidth(available))
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 4.dp,
+                    tonalElevation = 0.dp,
+                ) {
                     CommentsPane(
                         listState = commentState,
                         comments = state.comments,
@@ -256,7 +259,7 @@ internal fun DetailScreen(
                         postAuthor = state.detail?.author,
                         isCompact = false,
                         onClose = { onAction(DetailUiAction.CloseComments) },
-                        modifier = Modifier.width(DetailCommentsSideWidth).fillMaxHeight(),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }

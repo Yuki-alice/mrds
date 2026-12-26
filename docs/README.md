@@ -8,7 +8,7 @@
 
 1. [README.md](../README.md) — 项目是什么、界面预览、构建与运行。
 2. [ARCHITECTURE.md](ARCHITECTURE.md) — 首版目标、技术选型、模块职责、核心子系统、平台边界、验收标准。
-3. [DESIGN_SPEC.md](DESIGN_SPEC.md) — UI/UX 设计规格（导航、四档窗口、阅读器、下载中心、设置）。
+3. [DESIGN_SPEC.md](DESIGN_SPEC.md) — UI/UX 设计规格（导航、五档窗口、阅读器、下载中心、设置）。
 4. [UI_GUIDELINES.md](UI_GUIDELINES.md) — 前端组件目录与写法约定。
 5. [CORE_VALIDATION.md](CORE_VALIDATION.md) — 核心验证记录与可复现命令。
 6. [NETWORK_VALIDATION.md](NETWORK_VALIDATION.md) — 线路发现与导航的实网计时、回归。
@@ -24,6 +24,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | v1.6 基线，2026-12-21 校对 | 架构设计基线（长期有效） |
 | [DESIGN_SPEC.md](DESIGN_SPEC.md) | 2026-12-14 基线，2026-12-24 同步实现 | UI/UX 与客户端设计规格（当前实现的视觉基准） |
 | [UI_NEXT_PHASE_PLAN.md](UI_NEXT_PHASE_PLAN.md) | 2026-12-24 | 第三阶段 UI/UX 任务拆解、依赖波次与验收门禁 |
+| [HANDOFF.md](HANDOFF.md) | 2026-12-26 | M3E 打磨 Step 1 交接：工具与技能安装、API 核验事实、Step 2/3 待办与验证命令 |
 | [UI_GUIDELINES.md](UI_GUIDELINES.md) | 2026-12-19 | 前端组件约定与验证命令 |
 | [CORE_VALIDATION.md](CORE_VALIDATION.md) | 2026-12-13 起，含 2026-12-21 macOS 补记 | 核心验证记录（证据清单） |
 | [NETWORK_VALIDATION.md](NETWORK_VALIDATION.md) | 2026-12-14 | 网络与导航验证记录 |

@@ -87,7 +87,27 @@ class DetailNavigationPolicyTest {
         val deep = mutableListOf<NavKey>(FeedRoute, a, b)
         assertFalse(shouldShowFeedDetailSplit(TopDestination.FEED, deep, DetailSplitMode.NONE, false, false))
         assertFalse(shouldShowFeedDetailSplit(TopDestination.FEED, deep, DetailSplitMode.DUO, true, false))
-        assertFalse(shouldShowFeedDetailSplit(TopDestination.FEED, deep, DetailSplitMode.DUO, false, true))
+        // 评论不再收起左列表（改用无遮罩叠层 / 底部弹层），分栏保持稳定。
+        assertTrue(shouldShowFeedDetailSplit(TopDestination.FEED, deep, DetailSplitMode.DUO, false, true))
         assertFalse(shouldShowFeedDetailSplit(TopDestination.PROFILE, deep, DetailSplitMode.DUO, false, false))
+    }
+
+    @Test
+    fun commentsPresentationUsesPaneWidthAndOfficialMediumBreakpoint() {
+        val mediumMin = androidx.compose.ui.unit.Dp(
+            androidx.window.core.layout.WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.toFloat(),
+        )
+        assertEquals(CommentsPresentation.BOTTOM_SHEET, commentsPresentationForPane(mediumMin - androidx.compose.ui.unit.Dp(1f)))
+        assertEquals(CommentsPresentation.SIDE_SHEET, commentsPresentationForPane(mediumMin))
+        assertEquals(androidx.compose.ui.unit.Dp(300f), commentsSideSheetWidth(androidx.compose.ui.unit.Dp(400f)))
+        assertEquals(androidx.compose.ui.unit.Dp(380f), commentsSideSheetWidth(androidx.compose.ui.unit.Dp(1200f)))
+    }
+
+    @Test
+    fun backAndAltLeftPriorityClosesCommentsBeforeImmersiveOrBackStack() {
+        assertEquals(DetailBackStep.CLOSE_COMMENTS, resolveDetailBackStep(true, true, 3))
+        assertEquals(DetailBackStep.EXIT_IMMERSIVE, resolveDetailBackStep(false, true, 3))
+        assertEquals(DetailBackStep.POP_BACK_STACK, resolveDetailBackStep(false, false, 2))
+        assertEquals(DetailBackStep.IGNORE, resolveDetailBackStep(false, false, 1))
     }
 }

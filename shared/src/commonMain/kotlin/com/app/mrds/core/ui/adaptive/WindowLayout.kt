@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -18,17 +18,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -38,7 +39,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.window.core.layout.WindowSizeClass
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.ui.component.handPointer
@@ -52,6 +52,7 @@ internal enum class WidthBucket {
     MEDIUM,
     EXPANDED,
     LARGE,
+    EXTRA_LARGE,
 }
 
 /** Shared navigation-rail width from the approved design (82dp at the 1360dp reference). */
@@ -109,13 +110,21 @@ internal data class WindowLayout(
 
     /** 首页宽屏封面网格列数：1360 参考为 4 列。 */
     val feedGridColumns: Int
-        get() = when {
-            widthDp >= 1280 -> 4
-            widthDp >= 840 -> 3
-            widthDp >= 600 -> 2
-            else -> 2
+        get() = when (widthBucket) {
+            WidthBucket.LARGE, WidthBucket.EXTRA_LARGE -> 4
+            WidthBucket.EXPANDED -> 3
+            WidthBucket.MEDIUM, WidthBucket.COMPACT -> 2
         }
 
+}
+
+/** Pure width-to-bucket mapping using official WindowSizeClass width constants, never device names. */
+internal fun widthBucketFor(widthDp: Int): WidthBucket = when {
+    widthDp >= WindowSizeClass.WIDTH_DP_EXTRA_LARGE_LOWER_BOUND -> WidthBucket.EXTRA_LARGE
+    widthDp >= WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND -> WidthBucket.LARGE
+    widthDp >= WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND -> WidthBucket.EXPANDED
+    widthDp >= WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND -> WidthBucket.MEDIUM
+    else -> WidthBucket.COMPACT
 }
 
 private fun defaultWidthFor(bucket: WidthBucket): Int = when (bucket) {
@@ -123,6 +132,7 @@ private fun defaultWidthFor(bucket: WidthBucket): Int = when (bucket) {
     WidthBucket.MEDIUM -> 700
     WidthBucket.EXPANDED -> 1000
     WidthBucket.LARGE -> 1360
+    WidthBucket.EXTRA_LARGE -> 1680
 }
 
 @Composable
@@ -132,12 +142,7 @@ internal fun rememberWindowLayout(): WindowLayout {
     val containerSize = LocalWindowInfo.current.containerSize
     val measuredDp = with(density) { containerSize.width.toDp().value }.roundToInt()
     val widthDp = if (measuredDp > 0) measuredDp else windowSizeClass.minWidthDp
-    val bucket = when {
-        windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND) -> WidthBucket.LARGE
-        windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) -> WidthBucket.EXPANDED
-        windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> WidthBucket.MEDIUM
-        else -> WidthBucket.COMPACT
-    }
+    val bucket = widthBucketFor(widthDp)
     return WindowLayout(widthBucket = bucket, widthDp = widthDp, fontScale = density.fontScale)
 }
 
@@ -211,24 +216,25 @@ internal fun AdaptiveNavShell(
     }
 }
 
-/** 82dp wide navigation rail built on official M3 rail/item semantics and active-indicator motion. */
+/** Expressive navigation rail (WideNavigationRail collapsed) inside the project 82dp rail slot. */
 @Composable
 private fun NavigationRailColumn(
     currentDestination: TopDestination,
     downloadBadgeCount: Int,
     onSelectDestination: (TopDestination) -> Unit,
 ) {
-    NavigationRail(
+    WideNavigationRail(
+        state = rememberWideNavigationRailState(),
         modifier = Modifier.width(NavRailWidth).fillMaxHeight(),
-        containerColor = ThemeExtras.workspace,
         windowInsets = WindowInsets.statusBars,
+        contentPadding = PaddingValues(top = 20.dp, bottom = 8.dp),
     ) {
-        Spacer(Modifier.height(20.dp))
         TopDestination.entries.forEach { destination ->
             val selected = currentDestination == destination
-            NavigationRailItem(
+            WideNavigationRailItem(
                 selected = selected,
                 onClick = { onSelectDestination(destination) },
+                railExpanded = false,
                 modifier = Modifier.handPointer(),
                 icon = {
                     DestinationIcon(
@@ -242,33 +248,33 @@ private fun NavigationRailColumn(
                 label = {
                     Text(
                         text = destination.label,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         softWrap = false,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(min = 48.dp),
                     )
                 },
-                alwaysShowLabel = true,
             )
         }
     }
 }
 
-/** Compact bottom navigation using the official M3 NavigationBar and its window insets. */
+/** Compact bottom navigation using the M3 Expressive ShortNavigationBar and its window insets. */
 @Composable
 private fun PrimaryBottomBar(
     currentDestination: TopDestination,
     downloadBadgeCount: Int,
     onSelectDestination: (TopDestination) -> Unit,
 ) {
-    NavigationBar(
-        modifier = Modifier.fillMaxWidth(),
+    ShortNavigationBar(
+        // wrapContentWidth(unbounded = false) turns fillMaxWidth's Fixed constraints into Bounded (min=0),
+        // so CMP 1.13's EqualWeightContentMeasurePolicy divides the bar width among items correctly.
+        modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally, unbounded = false),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         TopDestination.entries.forEach { destination ->
             val selected = currentDestination == destination
-            NavigationBarItem(
+            ShortNavigationBarItem(
                 selected = selected,
                 onClick = { onSelectDestination(destination) },
                 modifier = Modifier.handPointer(),
@@ -287,10 +293,8 @@ private fun PrimaryBottomBar(
                         maxLines = 1,
                         softWrap = false,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(min = 48.dp),
                     )
                 },
-                alwaysShowLabel = true,
             )
         }
     }
@@ -321,13 +325,13 @@ private fun FloatingPillNavigationBar(
                     onClick = { onSelectDestination(destination) },
                     shape = RoundedCornerShape(24.dp),
                     color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.colorScheme.secondaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh
                     },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -337,7 +341,7 @@ private fun FloatingPillNavigationBar(
                             badgeCount = if (destination == TopDestination.DOWNLOAD) downloadBadgeCount else 0,
                             contentDescription = if (selected) null else destination.label,
                             tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                MaterialTheme.colorScheme.onSecondaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -346,7 +350,7 @@ private fun FloatingPillNavigationBar(
                             Text(
                                 text = destination.label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
                                 softWrap = false,
                             )

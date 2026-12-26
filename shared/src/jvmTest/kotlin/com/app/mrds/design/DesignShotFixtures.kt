@@ -34,6 +34,7 @@ import com.app.mrds.core.ui.adaptive.AdaptiveNavShell
 import com.app.mrds.core.ui.adaptive.TopDestination
 import com.app.mrds.core.ui.adaptive.WidthBucket
 import com.app.mrds.core.ui.adaptive.WindowLayout
+import com.app.mrds.core.ui.adaptive.widthBucketFor
 import com.app.mrds.core.ui.theme.AppTheme
 import com.app.mrds.feature.detail.presentation.DetailScreen
 import com.app.mrds.feature.detail.presentation.DetailUiState
@@ -315,12 +316,7 @@ internal object DesignFixtureData {
 
 internal object DesignSceneSupport {
     fun wide(width: Int, fontScale: Float = 1f) = WindowLayout(
-        widthBucket = when {
-            width >= 1280 -> WidthBucket.LARGE
-            width >= 840 -> WidthBucket.EXPANDED
-            width >= 600 -> WidthBucket.MEDIUM
-            else -> WidthBucket.COMPACT
-        },
+        widthBucket = widthBucketFor(width),
         widthDp = width,
         fontScale = fontScale,
     )
@@ -406,44 +402,30 @@ internal object DesignSceneSupport {
             downloadBadgeCount = 2,
             onSelectDestination = {},
         ) { _ ->
-            if (comments) {
-                Box(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(paneWidth.dp).fillMaxHeight()) {
+                    FeedScreen(
+                        state = DesignFixtureData.feedUiState(covers, cardMode),
+                        layout = layout.toFeedLayout(cardMode, hasSideDetailOpen = true),
+                        selectedPostId = "p0",
+                        imageLoader = loader,
+                        snackbarHostState = remember { SnackbarHostState() },
+                        onAction = {},
+                    )
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight()) {
+                    Box(Modifier.fillMaxSize())
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
                     DetailScreen(
                         listState = rememberLazyListState(),
-                        state = DesignFixtureData.detailUiState(covers, commentsOpen = true),
+                        state = DesignFixtureData.detailUiState(covers, commentsOpen = comments),
                         windowLayout = layout,
                         imageLoader = loader,
                         snackbarHostState = remember { SnackbarHostState() },
                         selectVideoUrl = { "" },
                         onAction = {},
                     )
-                }
-            } else {
-                Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.width(paneWidth.dp).fillMaxHeight()) {
-                        FeedScreen(
-                            state = DesignFixtureData.feedUiState(covers, cardMode),
-                            layout = layout.toFeedLayout(cardMode, hasSideDetailOpen = true),
-                            selectedPostId = "p0",
-                            imageLoader = loader,
-                            snackbarHostState = remember { SnackbarHostState() },
-                            onAction = {},
-                        )
-                    }
-                    Box(Modifier.width(1.dp).fillMaxHeight()) {
-                        Box(Modifier.fillMaxSize())
-                    }
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        DetailScreen(
-                            listState = rememberLazyListState(),
-                            state = DesignFixtureData.detailUiState(covers, commentsOpen = false),
-                            windowLayout = layout,
-                            imageLoader = loader,
-                            snackbarHostState = remember { SnackbarHostState() },
-                            selectVideoUrl = { "" },
-                            onAction = {},
-                        )
-                    }
                 }
             }
         }

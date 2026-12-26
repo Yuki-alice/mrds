@@ -145,8 +145,7 @@ internal fun AppNavigation(
 
     var selectedTab by rememberSaveable { mutableStateOf(TopDestination.FEED) }
     var detailImmersiveFullscreen by rememberSaveable { mutableStateOf(false) }
-    // 宽屏分栏阅读打开评论时：收起左侧列表（不是整页沉浸），正文让位给 438dp 讨论栏，导航轨仍保留。
-    var detailCommentsOpen by rememberSaveable { mutableStateOf(false) }
+    val commentsBackBridge = remember { CommentsBackBridge() }
     var downloadDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     val tasks by remember(downloadRepository) { downloadRepository.getTasksStream() }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -172,7 +171,6 @@ internal fun AppNavigation(
         backStack = activeBackStack,
         splitMode = splitMode,
         immersiveFullscreen = detailImmersiveFullscreen,
-        commentsOpen = detailCommentsOpen,
     )
     val decorated = stacks.mapValues { (tab, stack) ->
         val provider = appEntryProvider(
@@ -182,17 +180,13 @@ internal fun AppNavigation(
             onOpenSearch = { stack.add(SearchRoute()) },
             onOpenDetail = { postId, title, coverUrl ->
                 val route = PostDetailRoute(postId, title, coverUrl)
-                detailCommentsOpen = false
                 openSelectedDetail(stack, route, splitPreview = split && tab == TopDestination.FEED)
             },
             onOpenLinkedDetail = { postId ->
-                if (pushLinkedDetail(stack, PostDetailRoute(postId, "", null))) {
-                    detailCommentsOpen = false
-                }
+                pushLinkedDetail(stack, PostDetailRoute(postId, "", null))
             },
             onOpenDownloads = {
                 detailImmersiveFullscreen = false
-                detailCommentsOpen = false
                 selectedTab = TopDestination.DOWNLOAD
             },
             onOpenFavorites = { profileBackStack.add(FavoritesRoute) },
@@ -205,11 +199,10 @@ internal fun AppNavigation(
             },
             onOpenTopic = { kind, slug, title ->
                 detailImmersiveFullscreen = false
-                detailCommentsOpen = false
                 stack.add(TopicListRoute(kind, slug, title))
             },
             onFullscreenChanged = { detailImmersiveFullscreen = it },
-            onCommentsOpenChanged = { detailCommentsOpen = it },
+            onRegisterCommentsBackHandler = { commentsBackBridge.callbacks = it },
             onOpenDownloadSettings = {
                 detailImmersiveFullscreen = false
                 selectedTab = TopDestination.PROFILE
@@ -240,12 +233,32 @@ internal fun AppNavigation(
 
     fun selectTopDestination(destination: TopDestination) {
         detailImmersiveFullscreen = false
-        detailCommentsOpen = false
         if (destination != TopDestination.DOWNLOAD) downloadDetailOpen = false
         if (selectedTab == destination) {
             while (activeBackStack.size > 1) popSafely(activeBackStack)
         } else {
             selectedTab = destination
+        }
+    }
+
+    /** Unified transient/back priority shared by Alt+Left and NavDisplay back. */
+    fun requestDetailBack(): Boolean {
+        val commentsCallbacks = commentsBackBridge.callbacks
+        val commentsOpen = commentsCallbacks?.isCommentsOpen?.invoke() == true
+        return when (resolveDetailBackStep(commentsOpen, detailImmersiveFullscreen, activeBackStack.size)) {
+            DetailBackStep.CLOSE_COMMENTS -> {
+                commentsCallbacks?.closeComments?.invoke()
+                true
+            }
+            DetailBackStep.EXIT_IMMERSIVE -> {
+                detailImmersiveFullscreen = false
+                true
+            }
+            DetailBackStep.POP_BACK_STACK -> {
+                popSafely(activeBackStack)
+                true
+            }
+            DetailBackStep.IGNORE -> false
         }
     }
 
@@ -265,6 +278,15 @@ internal fun AppNavigation(
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    // Escape only dismisses temporary UI; never general page Back.
+                    if (event.key == Key.Escape && !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed && !event.isShiftPressed) {
+                        val commentsCallbacks = commentsBackBridge.callbacks
+                        if (commentsCallbacks != null && commentsCallbacks.isCommentsOpen()) {
+                            commentsCallbacks.closeComments()
+                            return@onPreviewKeyEvent true
+                        }
+                        return@onPreviewKeyEvent false
+                    }
                     when (
                         globalShortcutAction(
                             key = event.key,
@@ -294,19 +316,7 @@ internal fun AppNavigation(
                             selectTopDestination(TopDestination.PROFILE)
                             true
                         }
-                        GlobalShortcutAction.NavigateBack -> when {
-                            detailImmersiveFullscreen -> {
-                                detailImmersiveFullscreen = false
-                                detailCommentsOpen = false
-                                true
-                            }
-                            activeBackStack.size > 1 -> {
-                                detailCommentsOpen = false
-                                popSafely(activeBackStack)
-                                true
-                            }
-                            else -> false
-                        }
+                        GlobalShortcutAction.NavigateBack -> requestDetailBack()
                     }
                 },
         ) {
@@ -314,14 +324,14 @@ internal fun AppNavigation(
                 modifier = Modifier.fillMaxSize().padding(bottom = contentPadding.calculateBottomPadding()),
                 entries = entries,
                 sceneStrategies = strategies,
-                onBack = {
-                    detailImmersiveFullscreen = false
-                    detailCommentsOpen = false
-                    popSafely(activeBackStack)
-                },
+                onBack = { requestDetailBack() },
             )
         }
     }
+}
+
+private class CommentsBackBridge {
+    var callbacks: DetailCommentsBackCallbacks? = null
 }
 
 /** Owned above all responsive chrome branches. Only removing an actual key clears its store. */
@@ -396,7 +406,7 @@ private fun appEntryProvider(
     onOpenSettings: () -> Unit,
     onOpenTopic: (TopicKind, slug: String, title: String) -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
-    onCommentsOpenChanged: (Boolean) -> Unit = {},
+    onRegisterCommentsBackHandler: (DetailCommentsBackCallbacks?) -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onDownloadDetailChanged: (Boolean) -> Unit = {},
@@ -440,7 +450,7 @@ private fun appEntryProvider(
                 popSafely(backStack)
             },
             onFullscreenChanged = onFullscreenChanged,
-            onCommentsOpenChanged = onCommentsOpenChanged,
+            onRegisterCommentsBackHandler = onRegisterCommentsBackHandler,
             onOpenTopic = onOpenTopic,
             onOpenPost = onOpenLinkedDetail,
         )
