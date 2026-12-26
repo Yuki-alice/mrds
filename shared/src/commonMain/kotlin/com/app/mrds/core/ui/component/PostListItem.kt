@@ -127,7 +127,7 @@ internal data class PostTileSpec(
 )
 
 internal fun PostTileStyle.spec(): PostTileSpec = when (this) {
-    PostTileStyle.WIDE -> PostTileSpec(1.5f, 2, false, false, 10.dp, 8.dp)
+    PostTileStyle.WIDE -> PostTileSpec(1.5f, 3, false, false, 10.dp, 8.dp)
     PostTileStyle.DUO -> PostTileSpec(1.5f, 2, false, true, 9.dp, 8.dp)
     PostTileStyle.PHONE_FEATURED -> PostTileSpec(1.5f, 3, false, false, 10.dp, 6.dp)
     // 手机窄双列隐藏分类，给 3 行标题留出真实空间（对齐 39 字中位标题）。

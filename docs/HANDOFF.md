@@ -3,6 +3,10 @@
 最后更新：2026-12-26 · 分支：`main`（远端 `origin` = `https://github.com/Yuki-alice/mrds.git`）
 
 > 本文档交接「前端设计打磨」阶段进度、本机已装工具/技能、已验证的 CMP API 事实、尚未实施的 Step 2/Step 3 范围，以及可复现的验证方法。当前行为规格仍以 [DESIGN_SPEC.md](DESIGN_SPEC.md) 与源码为准。
+>
+> **2026-12-26 后续修订**：按用户要求，宽屏评论已改回原行为（打开评论收起左侧列表，正文与 438dp 评论栏并排）。第 5 节的 Side Sheet 描述与第 7 节默认 1 已过时，以 DESIGN_SPEC 与源码为准。
+>
+> **2026-12-26 Step 2 已完成**：首页收口落地记录见 §9；§7 的 Step 2 待办已全部处理。
 
 ---
 
@@ -86,16 +90,12 @@
 
 - **五档断点**：`WidthBucket` 含 `EXTRA_LARGE`，`widthBucketFor(widthDp)` 为唯一纯映射入口；`WindowLayout` 与 `DesignShotFixtures.wide` 共用。
 - **导航壳**：Compact 默认 `ShortNavigationBar`；Medium+ `WideNavigationRail`（折叠态，82dp 槽位，容器背景由官方默认色提供）；浮悬胶囊偏好保留且选中为 `secondaryContainer`。
-- **分栏与评论解耦**：`shouldShowFeedDetailSplit` 不再因 `commentsOpen` 为 true 收起左列表（保留 5 个参数签名以兼容既有测试调用）；`DetailScreen` 删掉 `pendingSplitCollapse` 与内嵌推挤式侧栏，改由纯函数按**详情窗格实得宽度**同步选择容器：
-  - 窗格宽 `< 600dp`（`WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND`）：`ModalBottomSheet`（74% 高、`isCompact = true`）。
-  - 窗格宽 `>= 600dp`：右侧无遮罩叠层 Side Sheet（`min(380dp, 40% 窗格宽)`、下限 300dp，`surfaceContainerLow` + `outlineVariant` 1dp 边 + 左圆角 24dp，`isCompact = false`）。
-  - 正文宽与底部工具栏在打开评论时不重排（所以左列表点选预览评论无闪烁）。
+- **分栏与评论（2026-12-26 已回退为原行为）**：宽屏打开评论时 `shouldShowFeedDetailSplit` 因 `commentsOpen = true` 收起左侧列表，详情窗格占满内容宽，正文与右侧 438dp 评论栏（`DetailCommentsSideWidth`）并排，中间 `VerticalDivider`；`pendingSplitCollapse` 防止收紧前一帧闪出底部面板。手机（`< 600dp`）仍为 `ModalBottomSheet`（74% 高、`isCompact = true`）。Step 1 的 `commentsPresentationForPane` / `commentsSideSheetWidth` / `CommentsPresentation` 已删除。
 - **返回优先级**（纯函数 `resolveDetailBackStep`）：
   - `DetailRoute` 在 `DisposableEffect` 中注册 `DetailCommentsBackCallbacks(closeComments, isCommentsOpen)`，`onDispose` 解绑；`AppNavigation` 持有 `CommentsBackBridge`（普通非 snapshot 字段），在**事件发生时同步读** `viewModel.state.value.commentsOpen`——没有跨层 `mutableState` 镜像，没有同步 `LaunchedEffect` 回写。
   - 手势/硬件 Back 的非对话框评论部分继续由 `CommentsPane` 原有 `PaneBackHandler` 拦截（先退楼中楼 `path` 再关评论）；`ModalBottomSheet` 由 Dialog 自身处理 Back/Esc。
   - `Alt+Left`（`GlobalShortcutAction.NavigateBack`）与 `NavDisplay.onBack` 走 `requestDetailBack()`：先关评论 → 再退 `detailImmersiveFullscreen` → 再 `popSafely(activeBackStack)`。
   - **`Esc`**：只关非对话框侧边评论层并消费事件；绝不做全局页面 Back（保持 `AppShortcutAndTooltipTest` 既有契约）。
-- **已知可后续打磨的小点**：右侧评论 Side Sheet 叠在正文之上时，若正文窗格底部工具栏位置偏右，工具栏右端下载按钮可能被评论面板局部遮挡（叠层覆盖属于预期行为；Step 3 换 `HorizontalFloatingToolbar` 时可决定工具栏居中避开或临时收短）。
 
 ---
 
@@ -122,7 +122,7 @@
 ## 7. 下一步待办（用户已批准方案与默认选项）
 
 用户原指令为「按默认开始，先做 Step 1」，两个默认取舍均已锁定：
-- 默认 1：**宽屏评论采用右侧无遮罩 Side Sheet 叠层**（Step 1 已提前落地容器以消除闪烁，Step 3 只需配合工具栏细节微调）。
+- 默认 1（2026-12-26 已回退）：宽屏评论改回原行为——打开评论收起左侧列表，正文与 438dp 评论栏并排。
 - 默认 2：**首页视图切换保留单按钮，升级为 `FilledTonalIconButton` 柔和胶囊**，不改成两段 `ButtonGroup`。
 
 ### Step 2：首页收口（下一步，用户回复「继续 Step 2」后开始）
@@ -159,3 +159,13 @@
 
 - 不执行未经许可的 `git commit` / `push`（本次为用户明确指令）；不覆盖用户未提交改动。
 - `core/ui`、`core/model` 保持 Koin-free；颜色全用主题角色（禁 feature 内 `Color(0x` 与语义色容器 `copy(alpha)` 叠加）；`UiState` 不存放 `Animatable`/`LazyListState`；Lazy 列表/网格必须带 `key` + `contentType`；新用户可见文案进 `strings.xml`（CMP 资源，禁 MaterialIcons）；insets 消费一次，不重复叠加 `statusBarsPadding()`；详情叶子组件不读 `WindowSizeClass`，按外层传入的 `compact` / pane 宽度排版。
+
+---
+
+## 9. Step 2 完成记录（2026-12-26）
+
+- `FeedLayout.inlineHeader`：扣轨内容宽 `>= FeedHeaderInlineMinContentWidthDp`（1024）才单行合并；700 / 938 中屏回落两行页头（`FeedHeader.inline`）。
+- `FeedHeader`：标题 `headlineSmallEmphasized`；视图切换 `FilledTonalIconButton`，全频道入口 `OutlinedIconButton`（48dp 热区与 contentDescription 保持）；`FilterChipDefaults.shapes()` + `tonalFilterChipColors()` + 选中 `Check`；删除 `feedBackground` 均值去色偏，底色与渐变遮罩用纯 `surface`；宽屏保留刷新入口，手机不显示。
+- 新 `core/ui/component/PostFeedItem.kt`（`PostFeedItemStyle` 七档）：`FeedPost` 薄映射（`FeedLayout.toPostFeedItemStyle`），SearchScreen / TopicListRoute 改用它。3:2 封面（不再被 textHeight 撑成近方形）、`postMetaAnnotatedString` 单串 `·` meta（分类同 `onSurfaceVariant`）、HOT 用 `hot.container` / `hot.onContainer` 实心成对色（无 lerp/alpha）、列表内缩衬底（WIDE_LIST 8dp、PANE 8+12、PHONE_LIST 8）、宽屏大图标题 3 行、EXTRA_LARGE 超宽限宽居中（1190 / 978）。
+- 测试：新增 `FeedStep2LayoutTest` 3 项；`PostListItemAnatomyTest` / `DesignShotsTest` 的 WIDE 标题行数期望更新为 3。
+- 门禁：`:shared:compileCommonMainKotlinMetadata :shared:jvmTest :shared:testAndroidHostTest :androidApp:assembleDebug :shared:compileKotlinIosSimulatorArm64` 全过；jvmTest 184/0/0、testAndroidHostTest 31/0/0、DesignMatrix 55/55。

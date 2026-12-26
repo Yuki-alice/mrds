@@ -24,11 +24,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -51,7 +54,6 @@ import com.app.mrds.core.model.Category
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
-import com.app.mrds.core.ui.theme.AppShapeTokens
 import mrds.shared.generated.resources.Res
 import mrds.shared.generated.resources.close_channels
 import mrds.shared.generated.resources.feed_all
@@ -63,7 +65,8 @@ import mrds.shared.generated.resources.feed_search
 import mrds.shared.generated.resources.feed_title
 import org.jetbrains.compose.resources.stringResource
 
-/** 宽屏合并为一行，紧凑窗口与分栏将频道独立成行。 */
+/** 宽屏内容够宽才合并为一行；中屏与分栏将频道独立成行。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun FeedHeader(
@@ -78,7 +81,7 @@ internal fun FeedHeader(
     onSelect: (String?) -> Unit,
     onShowChannels: () -> Unit,
 ) {
-    val inline = layout.wideToolbar && !layout.inPane
+    val inline = layout.wideToolbar && !layout.inPane && layout.inlineHeader
     val inset = layout.headerHorizontalPaddingDp.dp
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         Row(
@@ -89,10 +92,9 @@ internal fun FeedHeader(
         ) {
             Text(
                 text = stringResource(Res.string.feed_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
                 fontSize = if (inline) 26.sp else 24.sp,
                 lineHeight = if (inline) 36.sp else 32.sp,
-                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
@@ -109,12 +111,17 @@ internal fun FeedHeader(
             } else {
                 Spacer(Modifier.weight(1f))
             }
+            if (!inline && layout.wideToolbar) {
+                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                    AppIcon(AppIcons.Refresh, stringResource(Res.string.feed_refresh))
+                }
+            }
             IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
                 AppIcon(AppIcons.Search, stringResource(Res.string.feed_search))
             }
             if (layout.showViewGroup) {
                 val showCards = cardMode == FeedCardMode.COMPACT
-                IconButton(onClick = onToggleMode, modifier = Modifier.size(48.dp)) {
+                FilledTonalIconButton(onClick = onToggleMode, modifier = Modifier.size(48.dp)) {
                     AppIcon(
                         symbol = if (showCards) AppIcons.GridView else AppIcons.ViewList,
                         contentDescription = stringResource(if (showCards) Res.string.feed_cards else Res.string.feed_list),
@@ -139,7 +146,7 @@ internal fun FeedHeader(
 
 @Composable
 private fun AllChannelsAction(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+    OutlinedIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         AppIcon(
             AppIcons.KeyboardArrowDown,
             contentDescription = stringResource(Res.string.feed_all_channels),
@@ -164,7 +171,7 @@ private fun ChannelChips(
         }
         if (!fullyVisible && index >= 0) scroll.animateScrollToItem(index)
     }
-    val background = MaterialTheme.colorScheme.feedBackground
+    val background = MaterialTheme.colorScheme.surface
     LazyRow(
         modifier = modifier.selectableGroup().drawWithContent {
             drawContent()
@@ -196,16 +203,16 @@ private fun ChannelChips(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun ChannelChip(
     name: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
+        selected,
+        onClick,
+        {
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelLarge,
@@ -214,15 +221,15 @@ private fun ChannelChip(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        shape = AppShapeTokens.pill,
+        FilterChipDefaults.shapes(),
         border = null,
         horizontalArrangement = FilterChipDefaults.horizontalArrangement(FilterChipDefaults.CompactHorizontalSpacing),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = colors.surfaceContainer,
-            labelColor = colors.onSurfaceVariant,
-            selectedContainerColor = colors.secondaryContainer,
-            selectedLabelColor = colors.onSecondaryContainer,
-        ),
+        colors = FilterChipDefaults.tonalFilterChipColors(),
+        leadingIcon = if (selected) {
+            { AppIcon(AppIcons.Check, null, Modifier.size(16.dp)) }
+        } else {
+            null
+        },
     )
 }
 

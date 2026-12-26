@@ -337,7 +337,7 @@ class DesignShotsTest {
         assertEquals(3, PostTileStyle.PHONE.spec().titleMaxLines)
         assertEquals(false, PostTileStyle.PHONE_FEATURED.spec().hideCategory)
         assertEquals(3, PostTileStyle.PHONE_FEATURED.spec().titleMaxLines)
-        assertEquals(2, PostTileStyle.WIDE.spec().titleMaxLines)
+        assertEquals(3, PostTileStyle.WIDE.spec().titleMaxLines)
         assertEquals(2, PostRowStyle.PHONE.spec().titleMaxLines)
 
         // 合成封面：10 张不同、可解码、1200×800 JPEG，且生成器确定性可复现。

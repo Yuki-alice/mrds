@@ -47,6 +47,8 @@ internal data class FeedLayout(
     val horizontalPaddingDp: Int = 44,
     /** 宽屏 mastline / tabs 的左右留白（始终与 1190 的宽屏容器对齐）。 */
     val headerHorizontalPaddingDp: Int = 44,
+    /** 宽屏页头是否合并为单行：内容宽 ≥ 1024 才合，中屏（700/938）自动两行让频道完整换行。 */
+    val inlineHeader: Boolean = false,
     /** 分栏时左侧列表的内嵌形态（两行页头）。 */
     val inPane: Boolean = false,
     /** 宽屏页头（含分栏左栏）而非手机页头。 */
@@ -108,6 +110,7 @@ internal fun WindowLayout.toFeedLayout(
         }
     }
     val headerPadding = ((contentWidthDp - 1190) / 2).coerceAtLeast(44)
+    val inlineHeader = contentWidthDp >= FeedHeaderInlineMinContentWidthDp
     // 额外的频道名称只在标题下方还能放下作者和时间时显示。
     val metaWidth = 280 * fontScale
     return if (cardMode == FeedCardMode.LARGE) {
@@ -118,6 +121,7 @@ internal fun WindowLayout.toFeedLayout(
             horizontalPaddingDp = headerPadding,
             hasCategorySpace = tileWidth >= metaWidth,
             headerHorizontalPaddingDp = headerPadding,
+            inlineHeader = inlineHeader,
         )
     } else {
         val listPadding = ((contentWidthDp - 978) / 2).coerceAtLeast(44)
@@ -127,9 +131,13 @@ internal fun WindowLayout.toFeedLayout(
             horizontalPaddingDp = listPadding,
             hasCategorySpace = contentWidthDp - 2 * listPadding - 160 - 20 >= metaWidth,
             headerHorizontalPaddingDp = headerPadding,
+            inlineHeader = inlineHeader,
         )
     }
 }
+
+/** 宽屏页头单行合并的内容宽门槛（扣掉导航轨后的可用宽）。 */
+internal const val FeedHeaderInlineMinContentWidthDp = 1024
 
 // 扣除两侧留白、封面和间距后，标题每行尽量容纳 12 个汉字。
 private fun needsSmallThumbnail(widthDp: Int, fontScale: Float): Boolean =

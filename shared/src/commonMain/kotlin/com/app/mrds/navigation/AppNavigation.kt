@@ -145,6 +145,8 @@ internal fun AppNavigation(
 
     var selectedTab by rememberSaveable { mutableStateOf(TopDestination.FEED) }
     var detailImmersiveFullscreen by rememberSaveable { mutableStateOf(false) }
+    // 宽屏分栏阅读打开评论时：收起左侧列表（不是整页沉浸），正文让位给 438dp 讨论栏，导航轨仍保留。
+    var detailCommentsOpen by rememberSaveable { mutableStateOf(false) }
     val commentsBackBridge = remember { CommentsBackBridge() }
     var downloadDetailOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -171,6 +173,7 @@ internal fun AppNavigation(
         backStack = activeBackStack,
         splitMode = splitMode,
         immersiveFullscreen = detailImmersiveFullscreen,
+        commentsOpen = detailCommentsOpen,
     )
     val decorated = stacks.mapValues { (tab, stack) ->
         val provider = appEntryProvider(
@@ -180,13 +183,17 @@ internal fun AppNavigation(
             onOpenSearch = { stack.add(SearchRoute()) },
             onOpenDetail = { postId, title, coverUrl ->
                 val route = PostDetailRoute(postId, title, coverUrl)
+                detailCommentsOpen = false
                 openSelectedDetail(stack, route, splitPreview = split && tab == TopDestination.FEED)
             },
             onOpenLinkedDetail = { postId ->
-                pushLinkedDetail(stack, PostDetailRoute(postId, "", null))
+                if (pushLinkedDetail(stack, PostDetailRoute(postId, "", null))) {
+                    detailCommentsOpen = false
+                }
             },
             onOpenDownloads = {
                 detailImmersiveFullscreen = false
+                detailCommentsOpen = false
                 selectedTab = TopDestination.DOWNLOAD
             },
             onOpenFavorites = { profileBackStack.add(FavoritesRoute) },
@@ -199,10 +206,12 @@ internal fun AppNavigation(
             },
             onOpenTopic = { kind, slug, title ->
                 detailImmersiveFullscreen = false
+                detailCommentsOpen = false
                 stack.add(TopicListRoute(kind, slug, title))
             },
             onFullscreenChanged = { detailImmersiveFullscreen = it },
             onRegisterCommentsBackHandler = { commentsBackBridge.callbacks = it },
+            onCommentsOpenChanged = { detailCommentsOpen = it },
             onOpenDownloadSettings = {
                 detailImmersiveFullscreen = false
                 selectedTab = TopDestination.PROFILE
@@ -233,6 +242,7 @@ internal fun AppNavigation(
 
     fun selectTopDestination(destination: TopDestination) {
         detailImmersiveFullscreen = false
+        detailCommentsOpen = false
         if (destination != TopDestination.DOWNLOAD) downloadDetailOpen = false
         if (selectedTab == destination) {
             while (activeBackStack.size > 1) popSafely(activeBackStack)
@@ -252,9 +262,11 @@ internal fun AppNavigation(
             }
             DetailBackStep.EXIT_IMMERSIVE -> {
                 detailImmersiveFullscreen = false
+                detailCommentsOpen = false
                 true
             }
             DetailBackStep.POP_BACK_STACK -> {
+                detailCommentsOpen = false
                 popSafely(activeBackStack)
                 true
             }
@@ -407,6 +419,7 @@ private fun appEntryProvider(
     onOpenTopic: (TopicKind, slug: String, title: String) -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
     onRegisterCommentsBackHandler: (DetailCommentsBackCallbacks?) -> Unit = {},
+    onCommentsOpenChanged: (Boolean) -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onDownloadDetailChanged: (Boolean) -> Unit = {},
@@ -451,6 +464,7 @@ private fun appEntryProvider(
             },
             onFullscreenChanged = onFullscreenChanged,
             onRegisterCommentsBackHandler = onRegisterCommentsBackHandler,
+            onCommentsOpenChanged = onCommentsOpenChanged,
             onOpenTopic = onOpenTopic,
             onOpenPost = onOpenLinkedDetail,
         )

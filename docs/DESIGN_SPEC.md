@@ -51,9 +51,9 @@
 | --- | --- | --- |
 | **Compact** (`< 600dp`) | 默认**单列紧凑列表**（16.5sp 标题 + 108×78 缩略图）；可切「大图」视图：首帖横跨两列、其余等宽双列（1.51 封面、15sp 标题、隐藏分类）。页头两行：标题 + 搜索 + 相连视图切换，下一行可横滑频道条 + 全部频道 | 独立全屏页面推进，隐藏底栏 |
 | **Medium** (`600–839dp`) | 左侧 82dp 导航轨，单列紧凑列表 / 双列大图，页头保留频道与视图切换 | 阅读独立推进（官方建议 Medium 单窗格，不硬拆双栏） |
-| **Expanded** (`840–1199dp`) | 宽屏页头：大标题 + 频道 tabs + 搜索 + 视图切换；大图 3 列，紧凑列表单列 | 从首页选帖后，扣掉导航轨的内容宽不足 856dp 时整页阅读。达到 856dp 使用 374dp 单列。达到 1065dp 且首页为大图模式时使用 584dp 双列。紧凑模式始终用 374dp 单列分栏 |
+| **Expanded** (`840–1199dp`) | 宽屏页头：大标题 + 频道 tabs + 搜索 + 视图切换（扣轨内容宽 < 1024 时频道另起一行）；大图 3 列、标题最多 3 行，紧凑列表单列 | 从首页选帖后，扣掉导航轨的内容宽不足 856dp 时整页阅读。达到 856dp 使用 374dp 单列。达到 1065dp 且首页为大图模式时使用 584dp 双列。紧凑模式始终用 374dp 单列分栏 |
 | **Large** (`1200–1599dp`) | 同一套页头，大图 4 列（1360 参考） | 延用扣轨后分栏规则，1360dp 大图模式为 82dp 导航 + 584dp 双列 + 1dp 分隔线 + 693dp 正文；沉浸阅读隐藏导航与列表 |
-| **Extra-large** (`>= 1600dp`，`WIDTH_DP_EXTRA_LARGE_LOWER_BOUND`) | 保留左侧导航轨与 4 列上限（超宽内容限宽居中在后续首页打磨步骤落地） | 延用扣轨后分栏规则，超宽不继续塞入新内容列 |
+| **Extra-large** (`>= 1600dp`，`WIDTH_DP_EXTRA_LARGE_LOWER_BOUND`) | 保留左侧导航轨与 4 列上限；超宽内容限宽居中（大图 1190、单列列表 978） | 延用扣轨后分栏规则，超宽不继续塞入新内容列 |
 
 ### 3.3 首页与阅读区的设计取舍
 
@@ -61,6 +61,7 @@
 - 导航与页头只用浅色容器底（`surfaceContainerLow`）区分，正文与列表**不再套圆角卡片**，靠留白与 1px 细线分层；封面保持 4–8dp 小圆角。宽窗采用 [Material 3 相连按钮组](https://developer.android.com/develop/ui/compose/components/button-group) 切换视图，按钮以连贯的形状变化表示选择和按压。
 - 参考 [Han1meViewer 的媒体卡片](https://github.com/daisukiKaffuChino/Han1meViewer/blob/ec1bf00dc84723673be9ee5a9ad5410a0a05dfae/app/src/main/java/io/github/daisukikaffuchino/han1meviewer/ui/component/VideoCardItem.kt) 和[主题](https://github.com/daisukiKaffuChino/Han1meViewer/blob/ec1bf00dc84723673be9ee5a9ad5410a0a05dfae/app/src/main/java/io/github/daisukikaffuchino/han1meviewer/ui/theme/Theme.kt)。在频道、视图切换和当前文章上使用主题色，按下卡片时收紧圆角，鼠标移入时改变容器明度。图片保持原色，分类、标题和作者时间分层显示。
 - 首页、搜索、话题与个人收藏共用图文条目。窄窗保留单列和轻分隔线，大图模式保留横向封面。只有正文能够确定的媒体信息留在阅读页显示。
+- 首页、搜索、话题统一由 `core/ui/component` 的 `PostFeedItem` 渲染：封面固定 3:2，meta 用单个 `postMetaAnnotatedString`（作者 · 时间 · 分类）；HOT 徽标用 `hot.container` / `hot.onContainer` 实心成对色；列表选中/hover 用内缩的圆角衬底并与页头文字左缘对齐；宽屏大图标题最多 3 行。宽屏页头仅扣轨内容宽 ≥1024 时单行合并（中屏 700/938 自动两行）。
 
 ---
 
@@ -78,12 +79,12 @@
    - 同帖内多个视频完全分离、互不连播，点击播放另一段时自动暂停并保存前一段进度；
    - 有已保存播放进度时：**点击播放前显式询问**（`从 mm:ss 继续` / `从头播放`），选择继续后在画面角落浮现 **4 秒『从头播放』轻提示**；全屏切换复用同一播放器并显示完整控制控件与时间/码率切换。
 4. **评论区**：
-   - 评论呈现按**详情窗格实得宽度**同步决定（不与分栏显隐互相等待，消除闪空帧）：详情窗格 `< 600dp` 用 `ModalBottomSheet`（74% 高、顶部圆角 28）；详情窗格 `>= 600dp` 用**右侧无遮罩叠层 Side Sheet**（宽 `min(380dp, 40% 窗格宽)`，下限 300dp，`surfaceContainerLow` 面 + 左侧 `outlineVariant` 细边）。打开评论**不再收起左侧列表**，正文行宽不跳动。
-   - 返回优先级统一走 `resolveDetailBackStep`：手势/硬件 Back 与 `Alt+Left` 先退评论楼中楼或关闭评论面板，再退出沉浸阅读，最后才弹详情回退栈；`Esc` 只关闭非对话框右侧评论临时层，绝不退出详情页。
+   - 宽屏打开评论时收起左侧列表，正文与右侧 438dp 讨论栏并排（不出现三栏挤压）；手机为底部面板（74% 高、顶部圆角 28）。
+   - 返回优先级统一走 `resolveDetailBackStep`：手势/硬件 Back 与 `Alt+Left` 先退评论楼中楼或关闭评论面板，再退出沉浸阅读，最后才弹详情回退栈；`Esc` 只关闭评论层，绝不退出详情页。
    - **统一采用无头像高密度块**（消解 §1 与旧 §4.4 的矛盾，按数据现实优先）：昵称与徽标、时间同一行，正文 14–15sp 紧随其下，单条上下内边距 12dp；楼中楼逐级进入并各自保留滚动位置。徽标使用 tonal 容器色，按「作者 > 官方 > 置顶 > 神评 > 系统」最多显示 2 个；「N 条回复」统计所有嵌套后代总数。根列表默认预览前 **3** 条讨论，超过时提供「展开全部 N 条讨论 / 收起讨论」。
    - 当前只有读取能力：发布、点赞等无后端支持的动作不呈现。
 5. **详情悬浮工具栏**
-   - 参考 [FeedFlow 的阅读工具栏](https://github.com/prof18/feed-flow/blob/main/androidApp/src/main/kotlin/com/prof18/feedflow/android/readermode/ReaderModeFloatingToolbar.kt)，使用 `surfaceContainerHigh` + 细 `outlineVariant` 边的圆角 Surface 与官方 `SplitButton` 组成。工具栏悬浮在正文窗格底部中央，打开右侧评论叠层时正文不重排、工具栏保持原位；专注阅读之外**稳定常驻**（不再因滚动或视频穿过底部窄带频繁闪现）。正文末尾留出 112dp，最后一段可以滚到工具栏上方。
+   - 参考 [FeedFlow 的阅读工具栏](https://github.com/prof18/feed-flow/blob/main/androidApp/src/main/kotlin/com/prof18/feedflow/android/readermode/ReaderModeFloatingToolbar.kt)，使用 `surfaceContainerHigh` + 细 `outlineVariant` 边的圆角 Surface 与官方 `SplitButton` 组成。工具栏悬浮在正文窗格底部中央，打开评论侧栏时随正文重新居中；专注阅读之外**稳定常驻**（不再因滚动或视频穿过底部窄带频繁闪现）。正文末尾留出 112dp，最后一段可以滚到工具栏上方。
    - **返回只保留在顶部阅读条左侧**，底部工具栏不重复返回；底部依次为收藏、稍后看、评论（宽屏增加专注阅读），右侧 `SplitButton` 主按钮下载整帖并反映任务状态，下拉菜单单独下载视频或图片。顶部阅读条右侧只保留收藏、字号与更多菜单；专注模式顶部保留收藏和下载入口。
 
 ---

@@ -402,30 +402,44 @@ internal object DesignSceneSupport {
             downloadBadgeCount = 2,
             onSelectDestination = {},
         ) { _ ->
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(paneWidth.dp).fillMaxHeight()) {
-                    FeedScreen(
-                        state = DesignFixtureData.feedUiState(covers, cardMode),
-                        layout = layout.toFeedLayout(cardMode, hasSideDetailOpen = true),
-                        selectedPostId = "p0",
-                        imageLoader = loader,
-                        snackbarHostState = remember { SnackbarHostState() },
-                        onAction = {},
-                    )
-                }
-                Box(Modifier.width(1.dp).fillMaxHeight()) {
-                    Box(Modifier.fillMaxSize())
-                }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+            if (comments) {
+                Box(Modifier.fillMaxSize()) {
                     DetailScreen(
                         listState = rememberLazyListState(),
-                        state = DesignFixtureData.detailUiState(covers, commentsOpen = comments),
+                        state = DesignFixtureData.detailUiState(covers, commentsOpen = true),
                         windowLayout = layout,
                         imageLoader = loader,
                         snackbarHostState = remember { SnackbarHostState() },
                         selectVideoUrl = { "" },
                         onAction = {},
                     )
+                }
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(paneWidth.dp).fillMaxHeight()) {
+                        FeedScreen(
+                            state = DesignFixtureData.feedUiState(covers, cardMode),
+                            layout = layout.toFeedLayout(cardMode, hasSideDetailOpen = true),
+                            selectedPostId = "p0",
+                            imageLoader = loader,
+                            snackbarHostState = remember { SnackbarHostState() },
+                            onAction = {},
+                        )
+                    }
+                    Box(Modifier.width(1.dp).fillMaxHeight()) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        DetailScreen(
+                            listState = rememberLazyListState(),
+                            state = DesignFixtureData.detailUiState(covers, commentsOpen = false),
+                            windowLayout = layout,
+                            imageLoader = loader,
+                            snackbarHostState = remember { SnackbarHostState() },
+                            selectVideoUrl = { "" },
+                            onAction = {},
+                        )
+                    }
                 }
             }
         }

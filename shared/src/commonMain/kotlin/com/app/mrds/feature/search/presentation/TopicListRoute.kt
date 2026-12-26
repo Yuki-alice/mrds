@@ -47,9 +47,9 @@ import com.app.mrds.core.ui.adaptive.rememberWindowLayout
 import com.app.mrds.core.ui.component.CollectAppErrors
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.ErrorState
-import com.app.mrds.core.ui.component.PostListRow
+import com.app.mrds.core.ui.component.PostFeedItem
+import com.app.mrds.core.ui.component.PostFeedItemStyle
 import com.app.mrds.core.ui.component.PostListSkeleton
-import com.app.mrds.core.ui.component.PostRowStyle
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import org.koin.compose.koinInject
@@ -152,11 +152,11 @@ internal fun TopicListRoute(
                                     key = { _, post -> post.id },
                                     contentType = { _, _ -> "post" },
                                 ) { index, post ->
-                                    PostListRow(
+                                    PostFeedItem(
                                         post = post,
                                         imageLoader = imageLoader,
                                         onClick = { onOpenPost(post.id, post.title, post.coverUrl) },
-                                        style = if (phone) PostRowStyle.PHONE_PAGE else PostRowStyle.WIDE_PAGE,
+                                        style = if (phone) PostFeedItemStyle.PHONE_LIST else PostFeedItemStyle.WIDE_LIST,
                                         showDivider = index < items.lastIndex,
                                     )
                                 }

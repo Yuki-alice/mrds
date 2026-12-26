@@ -21,7 +21,7 @@ class PostListItemAnatomyTest {
         assertEquals(3, PostTileStyle.PHONE.spec().titleMaxLines)
         assertTrue(PostTileStyle.PHONE.spec().hideCategory)
         assertEquals(false, PostTileStyle.PHONE_FEATURED.spec().hideCategory)
-        assertEquals(2, PostTileStyle.WIDE.spec().titleMaxLines)
+        assertEquals(3, PostTileStyle.WIDE.spec().titleMaxLines)
         assertEquals(2, PostTileStyle.DUO.spec().titleMaxLines)
     }
 
