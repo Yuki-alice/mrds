@@ -154,7 +154,7 @@ internal fun formatCompactCardTimeLabel(raw: String?): String? {
     return if (Regex("""^\d{4}-(\d{2}-\d{2})$""").matches(full)) full.drop(5) else full
 }
 
-private fun primaryCategoryLabel(post: PostSummary): String? =
+internal fun primaryCategoryLabel(post: PostSummary): String? =
     post.categories.firstOrNull { it.isNotBlank() && it != "每日大赛" }
         ?: post.categories.firstOrNull { it.isNotBlank() }
 
@@ -480,6 +480,7 @@ internal fun PostCoverThumbnail(
     imageLoader: ArticleImageLoader,
     modifier: Modifier = Modifier,
     previewSize: Int = 384,
+    onAspectRatio: ((Float) -> Unit)? = null,
 ) {
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
@@ -500,7 +501,13 @@ internal fun PostCoverThumbnail(
                 model = request,
                 imageLoader = imageLoader.coil,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = if (onAspectRatio == null) ContentScale.Crop else ContentScale.Fit,
+                onSuccess = { state ->
+                    val image = state.result.image
+                    if (image.width > 0 && image.height > 0) {
+                        onAspectRatio?.invoke(image.width.toFloat() / image.height)
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

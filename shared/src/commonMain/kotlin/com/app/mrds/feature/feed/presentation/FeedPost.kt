@@ -2,6 +2,7 @@ package com.app.mrds.feature.feed.presentation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.component.PostFeedItem
@@ -15,7 +16,6 @@ import com.app.mrds.core.ui.component.PostFeedItemStyle
 internal fun FeedPost(
     post: PostSummary,
     layout: FeedLayout,
-    featured: Boolean,
     selected: Boolean,
     read: Boolean,
     showCategory: Boolean,
@@ -27,20 +27,20 @@ internal fun FeedPost(
         post = post,
         imageLoader = imageLoader,
         onClick = onClick,
-        style = layout.toPostFeedItemStyle(featured),
+        style = layout.toPostFeedItemStyle(),
         selected = selected,
         read = read,
         showCategory = showCategory,
-        smallThumbnail = layout.smallThumbnail,
+        rowCoverWidth = layout.rowCoverWidthDp.dp,
         modifier = modifier,
     )
 }
 
-internal fun FeedLayout.toPostFeedItemStyle(featured: Boolean): PostFeedItemStyle = when (arrangement) {
-    FeedArrangement.PHONE_GRID -> if (featured) PostFeedItemStyle.PHONE_FEATURED_GRID else PostFeedItemStyle.PHONE_GRID
-    FeedArrangement.PHONE_LIST -> PostFeedItemStyle.PHONE_LIST
+internal fun FeedLayout.toPostFeedItemStyle(): PostFeedItemStyle = when (arrangement) {
+    FeedArrangement.PHONE_GRID -> PostFeedItemStyle.PHONE_GRID
+    FeedArrangement.PHONE_LIST -> PostFeedItemStyle.PHONE_FEED_ROW
     FeedArrangement.WIDE_GRID -> PostFeedItemStyle.WIDE_GRID
-    FeedArrangement.WIDE_LIST -> PostFeedItemStyle.WIDE_LIST
+    FeedArrangement.WIDE_LIST -> PostFeedItemStyle.WIDE_FEED_ROW
     FeedArrangement.SPLIT_DUO -> PostFeedItemStyle.DUO_GRID
     FeedArrangement.SPLIT_COLUMN -> PostFeedItemStyle.PANE_LIST
 }

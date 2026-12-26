@@ -32,11 +32,20 @@ import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
@@ -45,6 +54,12 @@ import com.app.mrds.core.ui.component.handPointer
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
+import mrds.shared.generated.resources.Res
+import mrds.shared.generated.resources.feed_top
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 internal enum class WidthBucket {
@@ -155,6 +170,14 @@ internal enum class TopDestination(
     PROFILE("我的", AppIcons.Person),
 }
 
+private val FloatingBarDefaultHeight = 84.dp
+
+/** 首页列表自行处理悬浮导航的遮挡高度，系统导航栏 inset 仍由 Scaffold 处理。 */
+internal val LocalFeedNavigationOverlap = compositionLocalOf { 0.dp }
+
+/** 仅通知当前显示的首页，不在切换频道或恢复页面时重放。 */
+internal val LocalFeedReselections = compositionLocalOf<Flow<Unit>> { emptyFlow() }
+
 /**
  * Adaptive root chrome shell (MRDS Complete):
  * - Compact: bottom navigation on the first-level destinations only; details and secondary pages hide it.
@@ -171,10 +194,20 @@ internal fun AdaptiveNavShell(
     onSelectDestination: (TopDestination) -> Unit,
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {
+    val feedReselections = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val selectDestination: (TopDestination) -> Unit = { destination ->
+        if (destination == TopDestination.FEED && currentDestination == destination) {
+            feedReselections.tryEmit(Unit)
+        }
+        onSelectDestination(destination)
+    }
     val showRail = showPrimaryNavigation && layout.showNavigationRail
     val showFloatingBar = showPrimaryNavigation && !layout.showNavigationRail && floatingNavBar
     val showBottomBar = showPrimaryNavigation && !layout.showNavigationRail && !floatingNavBar
-    val overlayPadding = PaddingValues(bottom = if (showFloatingBar) 84.dp else 0.dp)
+    val density = LocalDensity.current
+    var barHeight by remember { mutableStateOf(FloatingBarDefaultHeight) }
+    val feedOverlay = showFloatingBar && currentDestination == TopDestination.FEED
+    val overlayPadding = PaddingValues(bottom = if (showFloatingBar && !feedOverlay) FloatingBarDefaultHeight else 0.dp)
 
     // Keep content in one fixed composition slot so resizing across breakpoints never remounts NavDisplay.
     Surface(
@@ -186,20 +219,26 @@ internal fun AdaptiveNavShell(
                 NavigationRailColumn(
                     currentDestination = currentDestination,
                     downloadBadgeCount = downloadBadgeCount,
-                    onSelectDestination = onSelectDestination,
+                    onSelectDestination = selectDestination,
                 )
             }
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    content(overlayPadding)
+                    CompositionLocalProvider(
+                        LocalFeedNavigationOverlap provides if (feedOverlay) barHeight else 0.dp,
+                        LocalFeedReselections provides feedReselections,
+                    ) {
+                        content(overlayPadding)
+                    }
                     if (showFloatingBar) {
                         FloatingPillNavigationBar(
                             currentDestination = currentDestination,
                             downloadBadgeCount = downloadBadgeCount,
-                            onSelectDestination = onSelectDestination,
+                            onSelectDestination = selectDestination,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
+                                .onSizeChanged { barHeight = with(density) { it.height.toDp() } }
                                 .padding(horizontal = 24.dp, vertical = 12.dp),
                         )
                     }
@@ -208,7 +247,7 @@ internal fun AdaptiveNavShell(
                     PrimaryBottomBar(
                         currentDestination = currentDestination,
                         downloadBadgeCount = downloadBadgeCount,
-                        onSelectDestination = onSelectDestination,
+                        onSelectDestination = selectDestination,
                     )
                 }
             }
@@ -259,6 +298,13 @@ private fun NavigationRailColumn(
     }
 }
 
+@Composable
+private fun Modifier.homeReselectLabel(destination: TopDestination, selected: Boolean): Modifier {
+    if (!selected || destination != TopDestination.FEED) return this
+    val label = stringResource(Res.string.feed_top)
+    return semantics { onClick(label = label, action = null) }
+}
+
 /** Compact bottom navigation using the M3 Expressive ShortNavigationBar and its window insets. */
 @Composable
 private fun PrimaryBottomBar(
@@ -277,7 +323,7 @@ private fun PrimaryBottomBar(
             ShortNavigationBarItem(
                 selected = selected,
                 onClick = { onSelectDestination(destination) },
-                modifier = Modifier.handPointer(),
+                modifier = Modifier.handPointer().homeReselectLabel(destination, selected),
                 icon = {
                     DestinationIcon(
                         destination = destination,
@@ -323,6 +369,7 @@ private fun FloatingPillNavigationBar(
                 val selected = currentDestination == destination
                 Surface(
                     onClick = { onSelectDestination(destination) },
+                    modifier = Modifier.homeReselectLabel(destination, selected),
                     shape = RoundedCornerShape(24.dp),
                     color = if (selected) {
                         MaterialTheme.colorScheme.secondaryContainer

@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -46,6 +50,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.EncodedImageFormat
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO
@@ -60,6 +66,167 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalComposeUiApi::class)
 class DesignShotsTest {
+
+    @Test
+    fun feedCollapsesAndRevealsAboveFloatingNavigation(): Unit = runBlocking {
+        withContext(Dispatchers.Main) {
+            val out = Files.createDirectories(Path.of("build", "design-shots"))
+            val node = LocalNode()
+            val covers = DesignSceneSupport.serveCovers(node)
+            val loader = ArticleImageLoader(PlatformContext.INSTANCE, setOf(node.origin.toString()))
+            val floating = mutableStateOf(true)
+            val destination = mutableStateOf(TopDestination.FEED)
+            val feed = mutableStateOf(DesignFixtureData.feedUiState(covers, FeedCardMode.COMPACT))
+            val scene = ImageComposeScene(400, 872, coroutineContext = Dispatchers.Main) {
+                AppTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                    AdaptiveNavShell(compact(400), destination.value, true, floating.value, 2, { destination.value = it }) { padding ->
+                        Column(Modifier.fillMaxSize().padding(padding)) {
+                            FeedScreen(
+                                state = feed.value,
+                                layout = compact(400).toFeedLayout(feed.value.cardMode),
+                                selectedPostId = null,
+                                imageLoader = loader,
+                                snackbarHostState = remember { SnackbarHostState() },
+                                onAction = {},
+                            )
+                        }
+                    }
+                }
+            }
+            try {
+                covers.forEach { loader.load(it, 384) }
+                var ms = 0L
+                suspend fun frame() {
+                    ms += 32
+                    scene.render(ms * 1_000_000).close()
+                    delay(8)
+                }
+                suspend fun swipe(from: Float, to: Float) {
+                    fun event(type: PointerEventType, y: Float) {
+                        scene.sendPointerEvent(type, Offset(160f, y), timeMillis = ms, type = PointerType.Touch)
+                    }
+                    event(PointerEventType.Press, from)
+                    repeat(10) {
+                        frame()
+                        event(PointerEventType.Move, from + (to - from) * (it + 1) / 10)
+                    }
+                    repeat(5) { frame() }
+                    event(PointerEventType.Release, to)
+                    repeat(20) { frame() }
+                }
+                fun capture(name: String) {
+                    val image = scene.render(ms * 1_000_000)
+                    try {
+                        val data = checkNotNull(image.encodeToData(EncodedImageFormat.PNG))
+                        Files.write(out.resolve("phone-feed-$name.png"), data.bytes)
+                    } finally {
+                        image.close()
+                    }
+                }
+                fun bounds(text: String) = assertNotNull(
+                    SemanticsQuery.findByText(scene.semanticsOwners.first().rootSemanticsNode, text), text,
+                ).boundsInRoot
+                repeat(30) { frame() }
+                capture("floating")
+                fun clickHome() {
+                    val home = assertNotNull(SemanticsQuery.findByText(scene.semanticsOwners.first().rootSemanticsNode, "首页"))
+                    assertTrue(SemanticsQuery.click(home))
+                }
+                val initial = bounds("全部").top
+                // 可点击卡片合并了子节点语义，检查标题位置时读取原始 Text 节点。
+                fun titleBounds(index: Int) = assertNotNull(
+                    SemanticsQuery.findByText(scene.semanticsOwners.first().unmergedRootSemanticsNode, DesignFixtureData.titles[index]),
+                ).boundsInRoot
+                assertTrue(titleBounds(0).left in 160f..190f, "列表标题应在左侧宽幅封面之后 ${titleBounds(0)}")
+                val light = ImageIO.read(out.resolve("phone-feed-floating.png").toFile())
+                for (y in listOf(32, 90, 150)) {
+                    assertEquals(java.awt.Color.WHITE.rgb, light.getRGB(2, y), "浅色首页应使用白色背景")
+                }
+                val visibleBottom = DesignFixtureData.titles.mapNotNull {
+                    SemanticsQuery.findByText(scene.semanticsOwners.first().rootSemanticsNode, it)?.boundsInRoot?.bottom
+                }.max()
+                assertTrue(visibleBottom > 872f - 84f, "列表应延伸到浮动栏下方")
+                swipe(650f, 390f)
+                capture("collapsed")
+                assertTrue(bounds("全部").top < initial - 50f)
+                swipe(360f, 480f)
+                capture("revealed")
+                assertTrue(bounds("全部").top >= initial - 1f)
+                repeat(2) { swipe(740f, 150f) }
+                capture("end")
+                val footer = bounds("加载更多")
+                assertTrue(footer.height > 0 && footer.bottom <= 872f - 84f, "列表末尾被浮动栏遮挡 $footer")
+
+                clickHome()
+                repeat(60) { frame() }
+                assertTrue(bounds(DesignFixtureData.titles[0]).top in 0f..200f)
+                assertTrue(bounds("全部").top >= initial - 1f)
+
+                val grid = DesignFixtureData.feedUiState(covers, FeedCardMode.LARGE)
+                feed.value = grid.copy(
+                    selectedCategorySlug = grid.categories.first().slug,
+                    items = List(48) { index ->
+                        grid.items[index % grid.items.size].let { post ->
+                            post.copy(id = "grid-$index", title = if (index < grid.items.size) post.title else "$index · ${post.title}")
+                        }
+                    },
+                )
+                repeat(30) { frame() }
+                val firstTitle = DesignFixtureData.titles[0]
+                val firstTop = bounds(firstTitle).top
+                assertTrue(titleBounds(0).left < 30f && titleBounds(1).left > 200f)
+                assertTrue(firstTop == bounds(DesignFixtureData.titles[1]).top)
+                for (useFloating in listOf(true, false)) {
+                    floating.value = useFloating
+                    repeat(15) { frame() }
+                    repeat(3) { swipe(740f, 150f) }
+                    swipe(280f, 430f)
+                    val root = scene.semanticsOwners.first().rootSemanticsNode
+                    assertTrue(SemanticsQuery.findByDesc(root, "回到顶部") == null)
+                    val mode = if (useFloating) "floating" else "standard"
+                    capture("grid-$mode-scrolled")
+                    if (!useFloating) {
+                        // 只切换底栏选中态，保持列表挂载，检测普通切回首页是否误发回顶事件。
+                        destination.value = TopDestination.DOWNLOAD
+                        repeat(20) { frame() }
+                        clickHome()
+                        repeat(60) { frame() }
+                        assertTrue(SemanticsQuery.findByText(scene.semanticsOwners.first().rootSemanticsNode, firstTitle) == null)
+                    }
+                    clickHome()
+                    repeat(60) { frame() }
+                    assertTrue(bounds(firstTitle).top == firstTop)
+                    assertTrue(bounds("全部").top >= initial - 1f)
+                    capture("grid-$mode-top")
+                }
+
+                // 用确定尺寸的测试图验证真实解码后的排版，不依赖本机照片。
+                fun cover(width: Int, height: Int): String {
+                    val path = "/ratio-$width-$height.png"
+                    val bytes = ByteArrayOutputStream()
+                    ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", bytes)
+                    node.content[path] = bytes.toByteArray()
+                    return "${node.origin}$path"
+                }
+                val mixed = listOf(cover(600, 200), cover(200, 300)) + covers
+                mixed.take(2).forEach { loader.load(it, 960) }
+                feed.value = DesignFixtureData.feedUiState(mixed, FeedCardMode.LARGE)
+                repeat(35) { frame() }
+                // 178dp 列宽下，3:1 和 2:3 的封面分别约 59dp 和 267dp。
+                assertTrue(titleBounds(1).top - titleBounds(0).top in 205f..211f)
+                val nextCard = bounds(DesignFixtureData.titles[2])
+                assertTrue(nextCard.left < 30f && nextCard.top < titleBounds(1).top, "短列应在相邻长图结束前接续下一张卡片")
+                feed.value = DesignFixtureData.feedUiState(mixed, FeedCardMode.COMPACT)
+                repeat(35) { frame() }
+                assertTrue(titleBounds(0).left in 168f..172f)
+                assertTrue(titleBounds(1).left in 90f..94f, "竖图要按最大高度收窄，保留原始比例")
+            } finally {
+                scene.close()
+                loader.close()
+                node.close()
+            }
+        }
+    }
 
     @Test
     fun renderDesignShots(): Unit = runBlocking {

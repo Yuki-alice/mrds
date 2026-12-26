@@ -8,7 +8,7 @@ import com.app.mrds.core.ui.adaptive.WidthBucket
 
 /** 首页列表的版式 —— 由窗口真实宽度、分栏状态与卡片偏好统一推导，页面不再自行判断阈值。 */
 internal enum class FeedArrangement {
-    /** 手机 · 大图网格：首帖跨两列，其余双列。 */
+    /** 手机 · 大图网格：等宽双列，窄屏或大字号回退单列。 */
     PHONE_GRID,
 
     /** 手机 · 单列紧凑列表。 */
@@ -17,7 +17,7 @@ internal enum class FeedArrangement {
     /** 宽屏 · 封面网格（列数 = WindowLayout.feedGridColumns，1360dp 为 4 列）。 */
     WIDE_GRID,
 
-    /** 宽屏 · 单列长行（紧凑 3:2 缩略图、标题下方统一 meta）。 */
+    /** 宽屏 · 单列长行（左侧宽幅封面、标题下方统一 meta）。 */
     WIDE_LIST,
 
     /** 分栏 DUO · 584dp 左栏的双列封面网格。 */
@@ -41,7 +41,7 @@ internal val FeedArrangement.inPane: Boolean
 @Immutable
 internal data class FeedLayout(
     val arrangement: FeedArrangement = FeedArrangement.WIDE_GRID,
-    /** 网格列数（WIDE_GRID = WindowLayout.feedGridColumns；SPLIT_DUO / PHONE_GRID = 2；列表 = 1）。 */
+    /** 网格列数（WIDE_GRID = WindowLayout.feedGridColumns；SPLIT_DUO = 2；PHONE_GRID = 1 或 2；列表 = 1）。 */
     val columns: Int = 4,
     /** 列表 / 网格内容的左右留白（按样稿的 1190 / 978 / 584 / 374 容器换算）。 */
     val horizontalPaddingDp: Int = 44,
@@ -55,7 +55,7 @@ internal data class FeedLayout(
     val wideToolbar: Boolean = true,
     /** 仅当切换能改变当前布局时显示入口。 */
     val showViewGroup: Boolean = true,
-    val smallThumbnail: Boolean = false,
+    val rowCoverWidthDp: Int = 0,
     val hasCategorySpace: Boolean = false,
 ) {
     val isPhone: Boolean get() = arrangement.isPhone
@@ -85,7 +85,7 @@ internal fun WindowLayout.toFeedLayout(
                 headerHorizontalPaddingDp = 20,
                 inPane = true,
                 showViewGroup = detailSplit == DetailSplitMode.DUO,
-                smallThumbnail = needsSmallThumbnail(DetailSplitMode.COLUMN.paneWidthDp, fontScale),
+                rowCoverWidthDp = rowCoverWidth(DetailSplitMode.COLUMN.paneWidthDp - 32, fontScale),
             )
         }
     }
@@ -94,7 +94,7 @@ internal fun WindowLayout.toFeedLayout(
             FeedLayout(
                 arrangement = FeedArrangement.PHONE_GRID,
                 columns = phoneGridColumns,
-                horizontalPaddingDp = 18,
+                horizontalPaddingDp = 16,
                 headerHorizontalPaddingDp = 18,
                 wideToolbar = false,
             )
@@ -102,8 +102,8 @@ internal fun WindowLayout.toFeedLayout(
             FeedLayout(
                 arrangement = FeedArrangement.PHONE_LIST,
                 columns = 1,
-                horizontalPaddingDp = 18,
-                smallThumbnail = needsSmallThumbnail(contentWidthDp, fontScale),
+                horizontalPaddingDp = 12,
+                rowCoverWidthDp = rowCoverWidth(contentWidthDp - 24, fontScale),
                 headerHorizontalPaddingDp = 18,
                 wideToolbar = false,
             )
@@ -111,25 +111,24 @@ internal fun WindowLayout.toFeedLayout(
     }
     val headerPadding = ((contentWidthDp - 1190) / 2).coerceAtLeast(44)
     val inlineHeader = contentWidthDp >= FeedHeaderInlineMinContentWidthDp
-    // 额外的频道名称只在标题下方还能放下作者和时间时显示。
-    val metaWidth = 280 * fontScale
     return if (cardMode == FeedCardMode.LARGE) {
-        val tileWidth = (contentWidthDp - 2 * headerPadding - (feedGridColumns - 1) * 20) / feedGridColumns
         FeedLayout(
             arrangement = FeedArrangement.WIDE_GRID,
             columns = feedGridColumns,
             horizontalPaddingDp = headerPadding,
-            hasCategorySpace = tileWidth >= metaWidth,
             headerHorizontalPaddingDp = headerPadding,
             inlineHeader = inlineHeader,
         )
     } else {
         val listPadding = ((contentWidthDp - 978) / 2).coerceAtLeast(44)
+        val available = contentWidthDp - 2 * listPadding
+        val coverWidth = rowCoverWidth(available, fontScale)
         FeedLayout(
             arrangement = FeedArrangement.WIDE_LIST,
             columns = 1,
             horizontalPaddingDp = listPadding,
-            hasCategorySpace = contentWidthDp - 2 * listPadding - 160 - 20 >= metaWidth,
+            rowCoverWidthDp = coverWidth,
+            hasCategorySpace = available - coverWidth - 20 >= 320 * fontScale,
             headerHorizontalPaddingDp = headerPadding,
             inlineHeader = inlineHeader,
         )
@@ -139,6 +138,8 @@ internal fun WindowLayout.toFeedLayout(
 /** 宽屏页头单行合并的内容宽门槛（扣掉导航轨后的可用宽）。 */
 internal const val FeedHeaderInlineMinContentWidthDp = 1024
 
-// 扣除两侧留白、封面和间距后，标题每行尽量容纳 12 个汉字。
-private fun needsSmallThumbnail(widthDp: Int, fontScale: Float): Boolean =
-    widthDp - 36 - 108 - 14 < 12 * 16 * fontScale
+// 小屏或大字号时略缩小左侧图片，给两行标题留出宽度。
+private fun rowCoverWidth(available: Int, fontScale: Float): Int {
+    val compact = available * 0.60f - 12 < 11 * 15 * fontScale
+    return (available * (if (compact) 0.36f else 0.40f)).toInt().coerceIn(1, 248)
+}

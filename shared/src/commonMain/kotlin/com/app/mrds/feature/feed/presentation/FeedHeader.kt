@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,18 +28,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
@@ -62,7 +65,7 @@ import mrds.shared.generated.resources.feed_cards
 import mrds.shared.generated.resources.feed_list
 import mrds.shared.generated.resources.feed_refresh
 import mrds.shared.generated.resources.feed_search
-import mrds.shared.generated.resources.feed_title
+import mrds.shared.generated.resources.feed_latest
 import org.jetbrains.compose.resources.stringResource
 
 /** 宽屏内容够宽才合并为一行；中屏与分栏将频道独立成行。 */
@@ -80,58 +83,69 @@ internal fun FeedHeader(
     onToggleMode: () -> Unit,
     onSelect: (String?) -> Unit,
     onShowChannels: () -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
-    val inline = layout.wideToolbar && !layout.inPane && layout.inlineHeader
     val inset = layout.headerHorizontalPaddingDp.dp
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .height(if (inline) 80.dp else 64.dp)
-                .padding(start = inset, end = (inset - 8.dp).coerceAtLeast(0.dp)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(Res.string.feed_title),
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                fontSize = if (inline) 26.sp else 24.sp,
-                lineHeight = if (inline) 36.sp else 32.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            if (inline) {
+    val title: @Composable () -> Unit = {
+        Text(
+            text = stringResource(Res.string.feed_latest),
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            fontSize = if (layout.inlineHeader) 26.sp else 23.sp,
+            lineHeight = if (layout.inlineHeader) 36.sp else 32.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val actions: @Composable () -> Unit = {
+        if (layout.wideToolbar) {
+            IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                AppIcon(AppIcons.Refresh, stringResource(Res.string.feed_refresh))
+            }
+        }
+        IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
+            AppIcon(AppIcons.Search, stringResource(Res.string.feed_search))
+        }
+        if (layout.showViewGroup) {
+            val showCards = cardMode == FeedCardMode.COMPACT
+            IconButton(onClick = onToggleMode, modifier = Modifier.size(48.dp)) {
+                AppIcon(
+                    symbol = if (showCards) AppIcons.GridView else AppIcons.ViewList,
+                    contentDescription = stringResource(if (showCards) Res.string.feed_cards else Res.string.feed_list),
+                )
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().statusBarsPadding().clipToBounds()) {
+        if (layout.inlineHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(80.dp).padding(start = inset, end = inset - 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                title()
                 Spacer(Modifier.width(32.dp))
                 ChannelChips(
                     categories, selectedSlug, onSelect,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 AllChannelsAction(onShowChannels)
-                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
-                    AppIcon(AppIcons.Refresh, stringResource(Res.string.feed_refresh))
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
+                actions()
             }
-            if (!inline && layout.wideToolbar) {
-                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
-                    AppIcon(AppIcons.Refresh, stringResource(Res.string.feed_refresh))
-                }
-            }
-            IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
-                AppIcon(AppIcons.Search, stringResource(Res.string.feed_search))
-            }
-            if (layout.showViewGroup) {
-                val showCards = cardMode == FeedCardMode.COMPACT
-                FilledTonalIconButton(onClick = onToggleMode, modifier = Modifier.size(48.dp)) {
-                    AppIcon(
-                        symbol = if (showCards) AppIcons.GridView else AppIcons.ViewList,
-                        contentDescription = stringResource(if (showCards) Res.string.feed_cards else Res.string.feed_list),
-                    )
-                }
-            }
-        }
-        if (!inline) {
+        } else {
+            // 状态栏由外层处理，折叠时只移动标题和操作，频道始终可见。
+            TopAppBar(
+                title = title,
+                actions = { actions() },
+                windowInsets = WindowInsets(0),
+                contentPadding = PaddingValues(start = inset - 12.dp, end = 8.dp),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = inset, end = 8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = inset, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ChannelChips(
@@ -146,7 +160,7 @@ internal fun FeedHeader(
 
 @Composable
 private fun AllChannelsAction(onClick: () -> Unit) {
-    OutlinedIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         AppIcon(
             AppIcons.KeyboardArrowDown,
             contentDescription = stringResource(Res.string.feed_all_channels),
@@ -167,11 +181,12 @@ private fun ChannelChips(
         val index = categories.indexOfFirst { it.slug == selectedSlug } + 1
         val info = scroll.layoutInfo
         val fullyVisible = info.visibleItemsInfo.any {
-            it.index == index && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset
+            it.index == index && it.offset >= info.viewportStartOffset &&
+                it.offset + it.size <= info.viewportEndOffset
         }
         if (!fullyVisible && index >= 0) scroll.animateScrollToItem(index)
     }
-    val background = MaterialTheme.colorScheme.surface
+    val background = MaterialTheme.colorScheme.surfaceContainerLowest
     LazyRow(
         modifier = modifier.selectableGroup().drawWithContent {
             drawContent()
@@ -209,6 +224,7 @@ private fun ChannelChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     FilterChip(
         selected,
         onClick,
@@ -216,20 +232,22 @@ private fun ChannelChip(
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        FilterChipDefaults.shapes(),
+        FilterChipDefaults.shapes(shape = RoundedCornerShape(12.dp), selectedShape = RoundedCornerShape(50)),
+        modifier = Modifier.heightIn(min = 34.dp),
         border = null,
         horizontalArrangement = FilterChipDefaults.horizontalArrangement(FilterChipDefaults.CompactHorizontalSpacing),
-        colors = FilterChipDefaults.tonalFilterChipColors(),
-        leadingIcon = if (selected) {
-            { AppIcon(AppIcons.Check, null, Modifier.size(16.dp)) }
-        } else {
-            null
-        },
+        contentPadding = PaddingValues(horizontal = 6.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colors.surfaceContainer,
+            labelColor = colors.onSurfaceVariant,
+            selectedContainerColor = colors.secondaryContainer,
+            selectedLabelColor = colors.onSecondaryContainer,
+        ),
     )
 }
 

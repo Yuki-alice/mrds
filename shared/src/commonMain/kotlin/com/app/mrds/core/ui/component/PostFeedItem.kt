@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -21,11 +23,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -38,7 +44,6 @@ import com.app.mrds.core.media.ArticleImageLoader
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.theme.AppShapeTokens
 import com.app.mrds.core.ui.theme.ThemeExtras
-import com.app.mrds.core.ui.theme.feedFeaturedTitle
 import com.app.mrds.core.ui.theme.feedGridTitle
 import com.app.mrds.core.ui.theme.feedListTitle
 import com.app.mrds.core.ui.theme.feedMeta
@@ -57,9 +62,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 internal enum class PostFeedItemStyle(
     val isGrid: Boolean,
-    val inPane: Boolean = false,
-    val contentPadding: Dp = 0.dp,
-    val outerHorizontalPadding: Dp = 0.dp,
+    val leadingCover: Boolean = false,
     val horizontalPadding: Dp = 0.dp,
     val verticalPadding: Dp = 12.dp,
     val gap: Dp = 14.dp,
@@ -67,19 +70,23 @@ internal enum class PostFeedItemStyle(
     val titleMaxLines: Int = 2,
     val shortDate: Boolean = false,
 ) {
-    /** 宽屏大图网格：3 行标题，4 列时的 3:2 封面。 */
+    /** 宽屏大图网格：3 行标题。 */
     WIDE_GRID(isGrid = true, titleMaxLines = 3),
 
     /** 分栏双列大图（584dp 左栏）。 */
-    DUO_GRID(isGrid = true, inPane = true, contentPadding = 6.dp, titleMaxLines = 2, shortDate = true),
+    DUO_GRID(isGrid = true, titleMaxLines = 2, shortDate = true),
 
-    /** 手机大图：首帖横跨两列。 */
-    PHONE_FEATURED_GRID(isGrid = true, titleMaxLines = 3),
+    PHONE_GRID(isGrid = true, shortDate = true),
 
-    /** 手机大图：其余双列子卡（隐藏分类由调用方 showCategory 决定）。 */
-    PHONE_GRID(isGrid = true, titleMaxLines = 3, shortDate = true),
+    PHONE_FEED_ROW(
+        isGrid = false, leadingCover = true, gap = 8.dp, verticalPadding = 6.dp,
+        shortDate = true,
+    ),
+    WIDE_FEED_ROW(
+        isGrid = false, leadingCover = true, gap = 20.dp,
+    ),
 
-    /** 宽屏单列长行：封面固定 3:2，内缩衬底与页头左缘对齐。 */
+    /** 搜索和话题结果保留右侧缩略图。 */
     WIDE_LIST(isGrid = false, horizontalPadding = 8.dp, gap = 20.dp, thumbnailWidth = 160.dp, titleMaxLines = 2),
 
     /** 手机单列紧凑列表。 */
@@ -88,12 +95,11 @@ internal enum class PostFeedItemStyle(
     /** 分栏左栏的单列列表。 */
     PANE_LIST(
         isGrid = false,
-        inPane = true,
-        outerHorizontalPadding = 8.dp,
-        horizontalPadding = 12.dp,
-        verticalPadding = 10.dp,
-        gap = 14.dp,
-        thumbnailWidth = 104.dp,
+        leadingCover = true,
+        horizontalPadding = 8.dp,
+        verticalPadding = 9.dp,
+        gap = 12.dp,
+        shortDate = true,
         titleMaxLines = 2,
     ),
 }
@@ -102,7 +108,7 @@ private val PostCoverShape = RoundedCornerShape(8.dp)
 private val PostMetaSpacing = 6.dp
 
 /**
- * 统一信息流条目：标题 → 作者 · 时间 · 分类（单个 AnnotatedString）→ 右侧 3:2 封面。
+ * 首页列表左图右文，网格上图下文。搜索和话题结果沿用右侧缩略图。
  * 选中/hover 用 AppShapeTokens.selectedContainer 圆角衬底（内缩内容，外缘对齐文字列）。
  */
 @Composable
@@ -116,7 +122,7 @@ internal fun PostFeedItem(
     read: Boolean = false,
     showCategory: Boolean = true,
     showDivider: Boolean = false,
-    smallThumbnail: Boolean = false,
+    rowCoverWidth: Dp = style.thumbnailWidth,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
@@ -137,7 +143,11 @@ internal fun PostFeedItem(
         read -> colors.onSurfaceVariant
         else -> colors.onSurface
     }
-    val metaColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+    val metaColor = when {
+        selected -> colors.onSecondaryContainer
+        style.isGrid || style.leadingCover -> colors.onSurface.copy(alpha = 0.70f)
+        else -> colors.onSurfaceVariant
+    }
     val titleStyle = PostFeedItemStyleTypography(style)
 
     Column(modifier.fillMaxWidth()) {
@@ -145,33 +155,25 @@ internal fun PostFeedItem(
             selected = selected,
             onClick = onClick,
             interactionSource = interactions,
-            shape = AppShapeTokens.selectedContainer,
+            shape = if (style.isGrid) RoundedCornerShape(12.dp) else AppShapeTokens.selectedContainer,
             color = container,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = style.outerHorizontalPadding)
                 .then(if (read) Modifier.semantics { stateDescription = readLabel } else Modifier),
         ) {
             if (style.isGrid) {
-                Column(Modifier.padding(style.contentPadding)) {
-                    PostCoverThumbnail(
-                        coverUrl = post.coverUrl,
-                        imageLoader = imageLoader,
-                        previewSize = 960,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1.5f)
-                            .clip(PostCoverShape),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PostFeedItemText(
-                        post = post,
-                        style = style,
-                        titleStyle = titleStyle,
-                        showCategory = showCategory,
-                        titleColor = titleColor,
-                        metaColor = metaColor,
-                    )
+                Column {
+                    FeedCover(post.coverUrl, imageLoader, grid = true, modifier = Modifier.fillMaxWidth())
+                    Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 2.dp)) {
+                        PostFeedItemText(
+                            post = post,
+                            style = style,
+                            titleStyle = titleStyle,
+                            showCategory = showCategory,
+                            titleColor = titleColor,
+                            metaColor = metaColor,
+                        )
+                    }
                 }
             } else {
                 Row(
@@ -181,6 +183,16 @@ internal fun PostFeedItem(
                     horizontalArrangement = Arrangement.spacedBy(style.gap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (style.leadingCover) {
+                        FeedCover(
+                            post.coverUrl,
+                            imageLoader,
+                            grid = false,
+                            modifier = Modifier
+                                .widthIn(max = rowCoverWidth)
+                                .heightIn(max = rowCoverWidth * 0.72f),
+                        )
+                    }
                     Column(Modifier.weight(1f)) {
                         PostFeedItemText(
                             post = post,
@@ -191,13 +203,13 @@ internal fun PostFeedItem(
                             metaColor = metaColor,
                         )
                     }
-                    if (!post.coverUrl.isNullOrBlank()) {
+                    if (!style.leadingCover && !post.coverUrl.isNullOrBlank()) {
                         // 固定 3:2 比例，不再被 textHeight 撑成近方形。
                         PostCoverThumbnail(
                             coverUrl = post.coverUrl,
                             imageLoader = imageLoader,
                             modifier = Modifier
-                                .width(if (smallThumbnail) 90.dp else style.thumbnailWidth)
+                                .width(style.thumbnailWidth)
                                 .aspectRatio(1.5f)
                                 .clip(PostCoverShape),
                         )
@@ -207,7 +219,7 @@ internal fun PostFeedItem(
         }
         if (showDivider && !selected) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = style.outerHorizontalPadding + style.horizontalPadding),
+                modifier = Modifier.padding(start = style.horizontalPadding),
                 thickness = 1.dp,
                 color = colors.outlineVariant,
             )
@@ -216,12 +228,27 @@ internal fun PostFeedItem(
 }
 
 @Composable
+private fun FeedCover(coverUrl: String?, imageLoader: ArticleImageLoader, grid: Boolean, modifier: Modifier) {
+    // 16:9 只用于未知尺寸的占位。复用条目时保留已测得的比例，避免滚回时反复变高。
+    var ratio by rememberSaveable(coverUrl) { mutableFloatStateOf(16f / 9f) }
+    PostCoverThumbnail(
+        coverUrl = coverUrl,
+        imageLoader = imageLoader,
+        previewSize = if (grid) 960 else 384,
+        // 列表有高度上限。网格仅给极长的竖图设置高度保护，仍完整显示原图。
+        onAspectRatio = { ratio = if (grid) it.coerceAtLeast(0.2f) else it },
+        modifier = modifier.aspectRatio(ratio).clip(RoundedCornerShape(if (grid) 12.dp else 8.dp)),
+    )
+}
+
+@Composable
 private fun PostFeedItemStyleTypography(style: PostFeedItemStyle) = when (style) {
-    PostFeedItemStyle.WIDE_GRID, PostFeedItemStyle.DUO_GRID -> MaterialTheme.typography.feedGridTitle
-    PostFeedItemStyle.PHONE_FEATURED_GRID -> MaterialTheme.typography.feedFeaturedTitle
-    PostFeedItemStyle.PHONE_GRID -> MaterialTheme.typography.feedListTitle.copy(fontSize = 15.sp, lineHeight = 22.sp)
+    PostFeedItemStyle.WIDE_GRID, PostFeedItemStyle.DUO_GRID -> MaterialTheme.typography.feedGridTitle.copy(lineHeight = 22.sp)
+    PostFeedItemStyle.PHONE_GRID, PostFeedItemStyle.PHONE_FEED_ROW, PostFeedItemStyle.PANE_LIST ->
+        MaterialTheme.typography.feedListTitle.copy(fontSize = 15.sp, lineHeight = 21.sp)
+    PostFeedItemStyle.WIDE_FEED_ROW -> MaterialTheme.typography.feedWideListTitle.copy(fontSize = 18.sp, lineHeight = 25.sp)
     PostFeedItemStyle.WIDE_LIST -> MaterialTheme.typography.feedWideListTitle
-    PostFeedItemStyle.PHONE_LIST, PostFeedItemStyle.PANE_LIST -> MaterialTheme.typography.feedListTitle
+    PostFeedItemStyle.PHONE_LIST -> MaterialTheme.typography.feedListTitle
 }
 
 @Composable
@@ -240,6 +267,10 @@ private fun PostFeedItemText(
         maxLines = style.titleMaxLines,
         overflow = TextOverflow.Ellipsis,
     )
+    if (style.isGrid || style.leadingCover) {
+        FeedPostMeta(post, style, showCategory, metaColor)
+        return
+    }
     val metaText = postMetaAnnotatedString(
         post = post,
         hideCategory = !showCategory,
@@ -264,6 +295,44 @@ private fun PostFeedItemText(
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FeedPostMeta(post: PostSummary, style: PostFeedItemStyle, showCategory: Boolean, color: Color) {
+    val time = if (style.shortDate) formatCompactCardTimeLabel(post.publishedLabel) else formatCardTimeLabel(post.publishedLabel)
+    val tight = style.shortDate && style.leadingCover && post.hot && time != null && LocalDensity.current.fontScale >= 1.3f
+    val byline = if (tight) "" else listOfNotNull(
+        post.author?.trim()?.takeIf { it.isNotEmpty() },
+        if (showCategory && style.leadingCover) primaryCategoryLabel(post) else null,
+    ).joinToString(" · ")
+    if (!post.hot && byline.isEmpty() && time == null) return
+    val size = if (style.shortDate) 12.sp else 14.sp
+    val textStyle = MaterialTheme.typography.feedMeta.copy(fontSize = size, lineHeight = size * 1.4f)
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 16.dp)) {
+        if (post.hot) {
+            PostHotBadge()
+            Spacer(Modifier.width(6.dp))
+        }
+        if (byline.isNotEmpty()) {
+            Text(
+                text = byline,
+                style = textStyle,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+        if (time != null) {
+            Text(
+                text = if (byline.isEmpty()) time else " · $time",
+                style = textStyle,
+                color = color,
+                maxLines = 1,
+            )
         }
     }
 }

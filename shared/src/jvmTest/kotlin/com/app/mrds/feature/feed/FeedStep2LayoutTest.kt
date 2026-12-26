@@ -7,6 +7,7 @@ import com.app.mrds.core.ui.adaptive.widthBucketFor
 import com.app.mrds.core.ui.component.PostFeedItemStyle
 import com.app.mrds.feature.feed.presentation.FeedHeaderInlineMinContentWidthDp
 import com.app.mrds.feature.feed.presentation.toFeedLayout
+import com.app.mrds.feature.feed.presentation.toPostFeedItemStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,6 +40,21 @@ class FeedStep2LayoutTest {
         val wideList = layout(1680, FeedCardMode.COMPACT)
         assertEquals(310, wideList.horizontalPaddingDp)
         assertEquals(978, 1680 - 82 - 2 * wideList.horizontalPaddingDp)
+    }
+
+    @Test
+    fun feedRowsUseLeadingCoversAndLeaveRoomForTitles() {
+        for (width in listOf(320, 360, 400, 600, 700, 938, 1360)) {
+            val row = layout(width, FeedCardMode.COMPACT)
+            val style = row.toPostFeedItemStyle()
+            assertTrue(style.leadingCover)
+            assertEquals(2, style.titleMaxLines)
+            val content = width - (if (row.isPhone) 0 else 82) - row.horizontalPaddingDp * 2
+            assertTrue(row.rowCoverWidthDp in 100..248)
+            assertTrue(row.rowCoverWidthDp <= content * 0.41f)
+        }
+        assertEquals(2, layout(400).toPostFeedItemStyle().titleMaxLines)
+        assertFalse(PostFeedItemStyle.PHONE_LIST.leadingCover)
     }
 
     @Test
