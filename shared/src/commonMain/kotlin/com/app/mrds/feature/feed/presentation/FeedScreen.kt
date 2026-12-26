@@ -46,11 +46,7 @@ import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.component.EmptyState
 import com.app.mrds.core.ui.component.ErrorState
 import com.app.mrds.core.ui.component.OfflineState
-import com.app.mrds.core.ui.component.PostGridTile
-import com.app.mrds.core.ui.component.PostListRow
 import com.app.mrds.core.ui.component.PostListSkeleton
-import com.app.mrds.core.ui.component.PostRowStyle
-import com.app.mrds.core.ui.component.PostTileStyle
 import com.app.mrds.core.ui.icon.AppIcon
 import com.app.mrds.core.ui.icon.AppIcons
 import com.app.mrds.core.ui.theme.ThemeExtras
@@ -80,7 +76,7 @@ internal fun FeedScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.feedBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             FeedHeader(
@@ -158,6 +154,7 @@ internal fun FeedScreen(
                             layout = layout,
                             selectedPostId = selectedPostId,
                             items = state.items,
+                            showCategory = state.selectedCategorySlug == null && layout.hasCategorySpace,
                             imageLoader = imageLoader,
                             hasNextPage = state.hasNextPage,
                             isLoadingMore = state.isLoadingMore,
@@ -232,12 +229,12 @@ private data class FeedGridMetrics(
 )
 
 private fun FeedLayout.gridMetrics(): FeedGridMetrics = when (arrangement) {
-    FeedArrangement.PHONE_GRID -> FeedGridMetrics(columns, 16, 16, 26, 14, 24)
-    FeedArrangement.PHONE_LIST -> FeedGridMetrics(1, 18, 0, 26, 0, 0)
+    FeedArrangement.PHONE_GRID -> FeedGridMetrics(columns, horizontalPaddingDp, 12, 26, 14, 22)
+    FeedArrangement.PHONE_LIST -> FeedGridMetrics(1, horizontalPaddingDp, 0, 26, 0, 0)
     FeedArrangement.WIDE_GRID -> FeedGridMetrics(columns, horizontalPaddingDp, 26, 44, 20, 30)
     FeedArrangement.WIDE_LIST -> FeedGridMetrics(1, horizontalPaddingDp, 8, 50, 0, 0)
-    FeedArrangement.SPLIT_DUO -> FeedGridMetrics(2, 22, 20, 20, 16, 25)
-    FeedArrangement.SPLIT_COLUMN -> FeedGridMetrics(1, 0, 0, 24, 0, 0)
+    FeedArrangement.SPLIT_DUO -> FeedGridMetrics(2, horizontalPaddingDp, 12, 20, 6, 10)
+    FeedArrangement.SPLIT_COLUMN -> FeedGridMetrics(1, horizontalPaddingDp, 0, 24, 0, 0)
 }
 
 @Composable
@@ -245,6 +242,7 @@ private fun BoxScope.FeedGrid(
     layout: FeedLayout,
     selectedPostId: String?,
     items: List<PostSummary>,
+    showCategory: Boolean,
     imageLoader: ArticleImageLoader,
     hasNextPage: Boolean,
     isLoadingMore: Boolean,
@@ -298,67 +296,17 @@ private fun BoxScope.FeedGrid(
             },
             contentType = { _, _ -> layout.arrangement },
         ) { index, post ->
-            val itemModifier = Modifier.animateItem()
-            val read = post.id in readPostIds
-            when (layout.arrangement) {
-                FeedArrangement.PHONE_GRID -> PostGridTile(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    modifier = itemModifier,
-                    style = if (index == 0 || metrics.columns == 1) PostTileStyle.PHONE_FEATURED else PostTileStyle.PHONE,
-                    selected = post.id == selectedPostId,
-                    isRead = read,
-                )
-                FeedArrangement.WIDE_GRID -> PostGridTile(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    modifier = itemModifier,
-                    style = PostTileStyle.WIDE,
-                    selected = post.id == selectedPostId,
-                    isRead = read,
-                )
-                FeedArrangement.SPLIT_DUO -> PostGridTile(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    modifier = itemModifier,
-                    style = PostTileStyle.DUO,
-                    selected = post.id == selectedPostId,
-                    isRead = read,
-                )
-                FeedArrangement.WIDE_LIST -> PostListRow(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    modifier = itemModifier,
-                    style = PostRowStyle.WIDE,
-                    selected = post.id == selectedPostId,
-                    showDivider = index < items.lastIndex,
-                    isRead = read,
-                )
-                FeedArrangement.PHONE_LIST -> PostListRow(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    modifier = itemModifier,
-                    style = PostRowStyle.PHONE,
-                    selected = post.id == selectedPostId,
-                    showDivider = index < items.lastIndex,
-                    isRead = read,
-                )
-                FeedArrangement.SPLIT_COLUMN -> PostListRow(
-                    post = post,
-                    imageLoader = imageLoader,
-                    onClick = { onPostClick(post) },
-                    modifier = itemModifier,
-                    style = PostRowStyle.PANE,
-                    selected = post.id == selectedPostId,
-                    showDivider = index < items.lastIndex,
-                    isRead = read,
-                )
-            }
+            FeedPost(
+                post = post,
+                layout = layout,
+                featured = layout.arrangement == FeedArrangement.PHONE_GRID && (index == 0 || metrics.columns == 1),
+                selected = post.id == selectedPostId,
+                read = post.id in readPostIds,
+                showCategory = showCategory,
+                imageLoader = imageLoader,
+                onClick = { onPostClick(post) },
+                modifier = Modifier.animateItem(),
+            )
         }
         if (isLoadingMore || hasNextPage || loadMoreErrorMessage != null) {
             item(

@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import coil3.PlatformContext
 import com.app.mrds.core.SemanticsQuery
 import com.app.mrds.core.media.ArticleImageLoader
+import com.app.mrds.core.model.Category
 import com.app.mrds.core.model.FeedCardMode
 import com.app.mrds.core.model.PostSummary
 import com.app.mrds.core.ui.adaptive.WidthBucket
@@ -46,6 +47,7 @@ class FeedInlineErrorUiTest {
                 val layout = WindowLayout(WidthBucket.LARGE).toFeedLayout(FeedCardMode.COMPACT)
                 val state = FeedUiState(
                     items = listOf(post),
+                    categories = listOf(Category("city", "城市漫游")),
                     isInitialLoading = false,
                     hasNextPage = true,
                     loadMoreErrorMessage = "网络连接失败，请稍后重试",
@@ -80,6 +82,16 @@ class FeedInlineErrorUiTest {
                     val refresh = assertNotNull(SemanticsQuery.findByDesc(root, "刷新"))
                     assertTrue(SemanticsQuery.click(refresh))
                     assertTrue(FeedUiAction.Refresh in actions)
+
+                    actions.clear()
+                    val switch = assertNotNull(SemanticsQuery.findByDesc(root, "切换到大图卡片"))
+                    assertTrue(SemanticsQuery.click(switch))
+                    assertTrue(actions.single() == FeedUiAction.ToggleCardMode)
+
+                    actions.clear()
+                    val chip = assertNotNull(SemanticsQuery.findByText(root, "城市漫游"))
+                    assertTrue(SemanticsQuery.click(chip))
+                    assertTrue(actions.single() == FeedUiAction.SelectCategory("city"))
                 } finally {
                     scene.close()
                 }

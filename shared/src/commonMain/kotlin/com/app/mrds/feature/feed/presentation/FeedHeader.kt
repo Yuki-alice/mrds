@@ -1,8 +1,5 @@
 package com.app.mrds.feature.feed.presentation
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,32 +21,29 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -66,14 +60,10 @@ import mrds.shared.generated.resources.feed_cards
 import mrds.shared.generated.resources.feed_list
 import mrds.shared.generated.resources.feed_refresh
 import mrds.shared.generated.resources.feed_search
+import mrds.shared.generated.resources.feed_title
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * 首页页头，对齐 Complete 定稿：
- * - 宽屏 mastline 88 高：28sp「首页」+ 同行 tabs（15sp、37 间距、选中主题色 + 3dp 下划线）+ 搜索 + 相连视图切换（49×37）。
- * - 手机：行1 26sp「首页」+ 搜索 + 42×34 切换；行2 14sp 可横滑 tabs + ⌄ 打开全部频道。
- * - 分栏左栏：70 高矮 mastline（24sp），tabs 44 高，切换按钮窄一档。
- */
+/** 宽屏合并为一行，紧凑窗口与分栏将频道独立成行。 */
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun FeedHeader(
@@ -88,208 +78,80 @@ internal fun FeedHeader(
     onSelect: (String?) -> Unit,
     onShowChannels: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().statusBarsPadding()) {
-        when {
-            layout.inPane -> PaneHeader(layout, categories, selectedSlug, cardMode, onSearch, onToggleMode, onSelect, onShowChannels)
-            layout.isPhone -> PhoneHeader(layout, categories, selectedSlug, cardMode, onSearch, onToggleMode, onSelect, onShowChannels)
-            else -> WideHeader(layout, categories, selectedSlug, cardMode, onSearch, onRefresh, onToggleMode, onSelect, onShowChannels)
-        }
-    }
-}
-
-@Composable
-private fun WideHeader(
-    layout: FeedLayout,
-    categories: List<Category>,
-    selectedSlug: String?,
-    cardMode: FeedCardMode,
-    onSearch: () -> Unit,
-    onRefresh: () -> Unit,
-    onToggleMode: () -> Unit,
-    onSelect: (String?) -> Unit,
-    onShowChannels: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = layout.headerHorizontalPaddingDp.dp)) {
+    val inline = layout.wideToolbar && !layout.inPane
+    val inset = layout.headerHorizontalPaddingDp.dp
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(88.dp),
+            modifier = Modifier.fillMaxWidth()
+                .height(if (inline) 80.dp else 64.dp)
+                .padding(start = inset, end = (inset - 8.dp).coerceAtLeast(0.dp)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "首页",
-                style = MaterialTheme.typography.headlineMedium,
-                fontSize = 28.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight(680),
-                letterSpacing = (-0.5).sp,
+                text = stringResource(Res.string.feed_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontSize = if (inline) 26.sp else 24.sp,
+                lineHeight = if (inline) 36.sp else 32.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
-            Spacer(Modifier.width(60.dp))
-            ChannelTabsRow(
-                categories = categories,
-                selectedSlug = selectedSlug,
-                fontSize = 15.sp,
-                spacing = 37.dp,
-                onSelect = onSelect,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            IconButton(onClick = onShowChannels, modifier = Modifier.size(44.dp)) {
-                AppIcon(
-                    AppIcons.KeyboardArrowDown,
-                    contentDescription = stringResource(Res.string.feed_all_channels),
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (inline) {
+                Spacer(Modifier.width(32.dp))
+                ChannelChips(
+                    categories, selectedSlug, onSelect,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
+                AllChannelsAction(onShowChannels)
+                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                    AppIcon(AppIcons.Refresh, stringResource(Res.string.feed_refresh))
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.width(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
+                AppIcon(AppIcons.Search, stringResource(Res.string.feed_search))
+            }
+            if (layout.showViewGroup) {
+                val showCards = cardMode == FeedCardMode.COMPACT
+                IconButton(onClick = onToggleMode, modifier = Modifier.size(48.dp)) {
                     AppIcon(
-                        AppIcons.Refresh,
-                        contentDescription = stringResource(Res.string.feed_refresh),
-                        modifier = Modifier.size(23.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        symbol = if (showCards) AppIcons.GridView else AppIcons.ViewList,
+                        contentDescription = stringResource(if (showCards) Res.string.feed_cards else Res.string.feed_list),
                     )
                 }
-                SearchAction(onSearch)
-                ViewModeSwitch(cardMode, onToggleMode, buttonWidth = 49.dp, buttonHeight = 37.dp)
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-@Composable
-private fun PhoneHeader(
-    layout: FeedLayout,
-    categories: List<Category>,
-    selectedSlug: String?,
-    cardMode: FeedCardMode,
-    onSearch: () -> Unit,
-    onToggleMode: () -> Unit,
-    onSelect: (String?) -> Unit,
-    onShowChannels: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(63.dp).padding(start = 20.dp, end = 17.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "首页",
-                fontSize = 26.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight(680),
-                letterSpacing = (-0.5).sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
+        if (!inline) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = inset, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SearchAction(onSearch)
-                ViewModeSwitch(cardMode, onToggleMode, buttonWidth = 42.dp, buttonHeight = 34.dp)
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChannelTabsRow(
-                categories = categories,
-                selectedSlug = selectedSlug,
-                fontSize = 14.sp,
-                spacing = 30.dp,
-                onSelect = onSelect,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            IconButton(onClick = onShowChannels, modifier = Modifier.size(44.dp)) {
-                AppIcon(
-                    AppIcons.KeyboardArrowDown,
-                    contentDescription = stringResource(Res.string.feed_all_channels),
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                ChannelChips(
+                    categories, selectedSlug, onSelect,
+                    modifier = Modifier.weight(1f),
                 )
+                AllChannelsAction(onShowChannels)
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
-private fun PaneHeader(
-    layout: FeedLayout,
-    categories: List<Category>,
-    selectedSlug: String?,
-    cardMode: FeedCardMode,
-    onSearch: () -> Unit,
-    onToggleMode: () -> Unit,
-    onSelect: (String?) -> Unit,
-    onShowChannels: () -> Unit,
-) {
-    val duo = layout.isDuo
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(70.dp)
-                .padding(start = if (duo) 22.dp else 20.dp, end = if (duo) 20.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "首页",
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight(680),
-                letterSpacing = (-0.4).sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SearchAction(onSearch)
-                ViewModeSwitch(cardMode, onToggleMode, buttonWidth = if (duo) 49.dp else 40.dp, buttonHeight = 37.dp)
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChannelTabsRow(
-                categories = categories,
-                selectedSlug = selectedSlug,
-                fontSize = 14.sp,
-                spacing = if (duo) 42.dp else 22.dp,
-                onSelect = onSelect,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            IconButton(onClick = onShowChannels, modifier = Modifier.size(44.dp)) {
-                AppIcon(
-                    AppIcons.KeyboardArrowDown,
-                    contentDescription = stringResource(Res.string.feed_all_channels),
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+private fun AllChannelsAction(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        AppIcon(
+            AppIcons.KeyboardArrowDown,
+            contentDescription = stringResource(Res.string.feed_all_channels),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
-private fun ChannelTabsRow(
+private fun ChannelChips(
     categories: List<Category>,
     selectedSlug: String?,
-    fontSize: TextUnit,
-    spacing: Dp,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -302,116 +164,65 @@ private fun ChannelTabsRow(
         }
         if (!fullyVisible && index >= 0) scroll.animateScrollToItem(index)
     }
+    val background = MaterialTheme.colorScheme.feedBackground
     LazyRow(
-        modifier = modifier.selectableGroup(),
+        modifier = modifier.selectableGroup().drawWithContent {
+            drawContent()
+            val visible = scroll.layoutInfo.visibleItemsInfo
+            val first = visible.firstOrNull() ?: return@drawWithContent
+            val last = visible.last()
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            fun fade(left: Boolean, visibleWidth: Float) {
+                val edge = if (left) 0f else size.width
+                val width = minOf(24.dp.toPx(), visibleWidth)
+                if (width <= 0f) return
+                val inward = if (left) width else -width
+                drawRect(Brush.horizontalGradient(listOf(background, background.copy(alpha = 0f)), edge, edge + inward))
+            }
+            if (first.offset < 0) fade(left = !rtl, visibleWidth = (first.offset + first.size).toFloat())
+            if (last.offset + last.size > size.width) fade(left = rtl, visibleWidth = size.width - last.offset)
+        },
         state = scroll,
-        horizontalArrangement = Arrangement.spacedBy(spacing),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "all", contentType = "channel") {
-            ChannelTab(stringResource(Res.string.feed_all), selectedSlug == null, fontSize) { onSelect(null) }
+            ChannelChip(stringResource(Res.string.feed_all), selectedSlug == null) { onSelect(null) }
         }
         items(categories, key = { "channel:" + it.slug }, contentType = { "channel" }) { category ->
-            ChannelTab(category.name, category.slug == selectedSlug, fontSize) { onSelect(category.slug) }
+            ChannelChip(category.name, category.slug == selectedSlug) { onSelect(category.slug) }
         }
     }
 }
 
 @Composable
-private fun ChannelTab(
+private fun ChannelChip(
     name: String,
     selected: Boolean,
-    fontSize: TextUnit,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val textColor by animateColorAsState(
-        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "channelTabText",
-    )
-    val indicatorColor by animateColorAsState(
-        targetValue = if (selected) colors.primary else colors.primary.copy(alpha = 0f),
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "channelTabIndicatorColor",
-    )
-    val indicatorWidth by animateDpAsState(
-        targetValue = if (selected) 22.dp else 0.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "channelTabIndicatorWidth",
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxHeight()
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = name,
-            fontSize = fontSize,
-            lineHeight = fontSize * 1.4f,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(bottom = 6.dp),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 5.dp)
-                .width(indicatorWidth)
-                .height(3.dp)
-                .background(indicatorColor, AppShapeTokens.pill),
-        )
-    }
-}
-
-@Composable
-private fun SearchAction(onSearch: () -> Unit) {
-    IconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) {
-        AppIcon(
-            AppIcons.Search,
-            contentDescription = stringResource(Res.string.feed_search),
-            modifier = Modifier.size(25.dp),
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun ViewModeSwitch(
-    cardMode: FeedCardMode,
-    onToggleMode: () -> Unit,
-    buttonWidth: Dp,
-    buttonHeight: Dp,
-) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.selectableGroup()) {
-        FeedCardMode.entries.forEachIndexed { index, option ->
-            val active = cardMode == option
-            SegmentedButton(
-                selected = active,
-                onClick = { if (!active) onToggleMode() },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = FeedCardMode.entries.size),
-                modifier = Modifier
-                    .width(buttonWidth)
-                    .heightIn(min = buttonHeight.coerceAtLeast(40.dp)),
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                icon = {},
-                label = { ModeIcon(option, active) },
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-@Composable
-private fun ModeIcon(mode: FeedCardMode, active: Boolean) {
-    val compact = mode == FeedCardMode.COMPACT
-    AppIcon(
-        symbol = if (compact) AppIcons.ViewList else AppIcons.GridView,
-        filled = active,
-        contentDescription = stringResource(if (compact) Res.string.feed_list else Res.string.feed_cards),
-        modifier = Modifier.size(22.dp),
+        },
+        shape = AppShapeTokens.pill,
+        border = null,
+        horizontalArrangement = FilterChipDefaults.horizontalArrangement(FilterChipDefaults.CompactHorizontalSpacing),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colors.surfaceContainer,
+            labelColor = colors.onSurfaceVariant,
+            selectedContainerColor = colors.secondaryContainer,
+            selectedLabelColor = colors.onSecondaryContainer,
+        ),
     )
 }
 
@@ -486,7 +297,7 @@ private fun ChannelTile(name: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.semantics { role = Role.Tab },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {

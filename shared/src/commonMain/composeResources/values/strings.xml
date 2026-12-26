@@ -7,8 +7,11 @@
     <string name="feed_search">搜索文章</string>
     <string name="feed_search_hint">搜索标题、标签或作者</string>
     <string name="feed_refresh">刷新</string>
-    <string name="feed_cards">大图卡片</string>
-    <string name="feed_list">紧凑列表</string>
+    <string name="feed_title">首页</string>
+    <string name="feed_cards">切换到大图卡片</string>
+    <string name="feed_list">切换到紧凑列表</string>
+    <string name="feed_hot">HOT</string>
+    <string name="feed_read">已读</string>
     <string name="feed_top">回到顶部</string>
     <string name="post_hot">热门</string>
 </resources>

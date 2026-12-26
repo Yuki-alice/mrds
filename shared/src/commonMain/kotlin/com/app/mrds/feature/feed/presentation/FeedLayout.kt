@@ -47,12 +47,14 @@ internal data class FeedLayout(
     val horizontalPaddingDp: Int = 44,
     /** 宽屏 mastline / tabs 的左右留白（始终与 1190 的宽屏容器对齐）。 */
     val headerHorizontalPaddingDp: Int = 44,
-    /** 分栏时左侧列表的内嵌形态（矮 mastline、窄切换按钮）。 */
+    /** 分栏时左侧列表的内嵌形态（两行页头）。 */
     val inPane: Boolean = false,
     /** 宽屏页头（含分栏左栏）而非手机页头。 */
     val wideToolbar: Boolean = true,
-    /** 相连的视图切换组（宽屏 / 手机均显示；保留字段给既有调用方）。 */
+    /** 仅当切换能改变当前布局时显示入口。 */
     val showViewGroup: Boolean = true,
+    val smallThumbnail: Boolean = false,
+    val hasCategorySpace: Boolean = false,
 ) {
     val isPhone: Boolean get() = arrangement.isPhone
     val isGrid: Boolean get() = arrangement.isGrid
@@ -68,7 +70,7 @@ internal fun WindowLayout.toFeedLayout(
             return FeedLayout(
                 arrangement = FeedArrangement.SPLIT_DUO,
                 columns = 2,
-                horizontalPaddingDp = 22,
+                horizontalPaddingDp = 16,
                 headerHorizontalPaddingDp = 22,
                 inPane = true,
             )
@@ -77,9 +79,11 @@ internal fun WindowLayout.toFeedLayout(
             return FeedLayout(
                 arrangement = FeedArrangement.SPLIT_COLUMN,
                 columns = 1,
-                horizontalPaddingDp = 0,
-                headerHorizontalPaddingDp = 0,
+                horizontalPaddingDp = 8,
+                headerHorizontalPaddingDp = 20,
                 inPane = true,
+                showViewGroup = detailSplit == DetailSplitMode.DUO,
+                smallThumbnail = needsSmallThumbnail(DetailSplitMode.COLUMN.paneWidthDp, fontScale),
             )
         }
     }
@@ -88,36 +92,45 @@ internal fun WindowLayout.toFeedLayout(
             FeedLayout(
                 arrangement = FeedArrangement.PHONE_GRID,
                 columns = phoneGridColumns,
-                horizontalPaddingDp = 16,
-                headerHorizontalPaddingDp = 20,
+                horizontalPaddingDp = 18,
+                headerHorizontalPaddingDp = 18,
                 wideToolbar = false,
-                showViewGroup = false,
             )
         } else {
             FeedLayout(
                 arrangement = FeedArrangement.PHONE_LIST,
                 columns = 1,
                 horizontalPaddingDp = 18,
-                headerHorizontalPaddingDp = 20,
+                smallThumbnail = needsSmallThumbnail(contentWidthDp, fontScale),
+                headerHorizontalPaddingDp = 18,
                 wideToolbar = false,
-                showViewGroup = false,
             )
         }
     }
     val headerPadding = ((contentWidthDp - 1190) / 2).coerceAtLeast(44)
+    // 额外的频道名称只在标题下方还能放下作者和时间时显示。
+    val metaWidth = 280 * fontScale
     return if (cardMode == FeedCardMode.LARGE) {
+        val tileWidth = (contentWidthDp - 2 * headerPadding - (feedGridColumns - 1) * 20) / feedGridColumns
         FeedLayout(
             arrangement = FeedArrangement.WIDE_GRID,
             columns = feedGridColumns,
             horizontalPaddingDp = headerPadding,
+            hasCategorySpace = tileWidth >= metaWidth,
             headerHorizontalPaddingDp = headerPadding,
         )
     } else {
+        val listPadding = ((contentWidthDp - 978) / 2).coerceAtLeast(44)
         FeedLayout(
             arrangement = FeedArrangement.WIDE_LIST,
             columns = 1,
-            horizontalPaddingDp = ((contentWidthDp - 978) / 2).coerceAtLeast(44),
+            horizontalPaddingDp = listPadding,
+            hasCategorySpace = contentWidthDp - 2 * listPadding - 160 - 20 >= metaWidth,
             headerHorizontalPaddingDp = headerPadding,
         )
     }
 }
+
+// 扣除两侧留白、封面和间距后，标题每行尽量容纳 12 个汉字。
+private fun needsSmallThumbnail(widthDp: Int, fontScale: Float): Boolean =
+    widthDp - 36 - 108 - 14 < 12 * 16 * fontScale

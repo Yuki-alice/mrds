@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import coil3.PlatformContext
 import com.app.mrds.core.LocalNode
@@ -330,14 +331,25 @@ class DesignMatrixTest {
             }
         }
 
+        fun assertModeSwitch(grid: Boolean, enabled: Boolean, right: Float) {
+            val target = if (grid) "切换到紧凑列表" else "切换到大图卡片"
+            val controls = nodesByDesc("切换到紧凑列表") + nodesByDesc("切换到大图卡片")
+            assertTrue(controls.size == (if (enabled) 1 else 0), "${case.id}: 视图切换入口数量异常")
+            if (enabled) assertChromeInBounds(target, nodesByDesc(target), contentLeft, right, minHeight = 48f)
+        }
+
         when (case.kind) {
             MatrixSceneKind.PHONE_LIST, MatrixSceneKind.PHONE_GRID,
             MatrixSceneKind.WIDE_GRID, MatrixSceneKind.WIDE_LIST,
             -> {
                 assertChromeInBounds("全部频道", nodesByDesc("全部频道"), contentLeft, contentRight)
                 assertChromeInBounds("搜索文章", nodesByDesc("搜索文章"), contentLeft, contentRight)
-                assertChromeInBounds("大图卡片", nodesByDesc("大图卡片"), contentLeft, contentRight)
-                assertChromeInBounds("紧凑列表", nodesByDesc("紧凑列表"), contentLeft, contentRight)
+                assertModeSwitch(
+                    grid = case.kind == MatrixSceneKind.PHONE_GRID || case.kind == MatrixSceneKind.WIDE_GRID,
+                    enabled = true,
+                    right = contentRight,
+                )
+                assertTrue(roots.any { SemanticsQuery.findByText(it, "HOT") != null }, "${case.id}: 首帖缺少 HOT 徽标")
                 // Lazy 卡片只断言水平方向边界（不断言被 Lazy 视口裁剪的纵向边界）。
                 val visibleCardTitles = DesignFixtureData.titles.filter { t ->
                     roots.any { SemanticsQuery.findByText(it, t) != null }
@@ -346,6 +358,12 @@ class DesignMatrixTest {
                 for (title in visibleCardTitles) {
                     for (r in roots) {
                         val textNode = SemanticsQuery.findByText(r, title) ?: continue
+                        if (case.kind == MatrixSceneKind.PHONE_LIST || case.kind == MatrixSceneKind.WIDE_LIST) {
+                            val results = mutableListOf<TextLayoutResult>()
+                            val measure = textNode.config[SemanticsActions.GetTextLayoutResult].action
+                            assertTrue(measure?.invoke(results) == true && results.single().lineCount <= 2,
+                                "${case.id}: 列表标题超过两行或无排版结果")
+                        }
                         val card = clickableAncestor(textNode) ?: continue
                         assertTrue(
                             card.boundsInRoot.left >= contentLeft - 1f && card.boundsInRoot.right <= contentRight + 1f,
@@ -389,7 +407,12 @@ class DesignMatrixTest {
                     "${case.id}: 分栏左栏宽度异常 $paneWidth",
                 )
                 // 左栏页头按钮必须留在左栏窗格内，不溢出到正文栏。
-                for (desc in listOf("全部频道", "搜索文章", "大图卡片", "紧凑列表")) {
+                assertModeSwitch(
+                    grid = case.kind == MatrixSceneKind.SPLIT_DUO,
+                    enabled = layout.detailSplit == com.app.mrds.core.ui.adaptive.DetailSplitMode.DUO,
+                    right = leftPaneRight,
+                )
+                for (desc in listOf("全部频道", "搜索文章")) {
                     val paneNodes = nodesByDesc(desc).filter { (clickableAncestor(it) ?: it).boundsInRoot.left < leftPaneRight }
                     assertChromeInBounds("左栏窗格 $desc", paneNodes, contentLeft, leftPaneRight)
                 }
